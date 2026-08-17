@@ -228,6 +228,7 @@ describe('school setup routes', () => {
         'ACADEMIC_STRUCTURE',
         'CLASSES',
         'CONFIGURATION',
+        'GRADES',
         'SCHOOL_SETUP',
         'STUDENTS',
         'TEACHERS',
@@ -235,7 +236,7 @@ describe('school setup routes', () => {
 
       expect(readCount('academic_year', 'is_current = 1')).toBe(1);
       expect(readCount('term', 'is_current = 1')).toBe(1);
-      expect(readCount('school_module_config', 'is_enabled = 1')).toBe(6);
+      expect(readCount('school_module_config', 'is_enabled = 1')).toBe(7);
       expect(readLatestAuditAction()).toBe('SETUP_COMPLETE');
       expect(readCount('subject', 'is_active = 1')).toBe(1);
       expect(readCount('subject_group', 'is_active = 1')).toBe(1);
