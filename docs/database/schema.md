@@ -229,6 +229,36 @@ Indexes and constraints:
 - `subject_group_member_display_order_check` (`display_order >= 1`)
 - composite FKs `(school_id, subject_group_id)` → `subject_group(school_id, id)` and `(school_id, subject_id)` → `subject(school_id, id)`
 
+## Phase 5 Assessment Tables (assessment instances, student results)
+
+### `assessment_instance`
+
+One administered assessment per class-subject + term + assessment-type definition (roadmap §11.2) - Devoir 1, Devoir 2, Composition... The instance is always bound to the published grading policy resolved for the classroom's level scope and to a specific assessment-type definition of that policy; the label and numbering come from the pinned policy version, never from hard-coded constants.
+
+Key columns: `id`, `school_id`, `class_subject_id`, `term_id`, `assessment_type_definition_id`, `grading_policy_id`, `instance_number`, `label`, `status` (`OPEN | CLOSED`), `created_by`, `closed_by`, `closed_at`, `close_reason`, lifecycle metadata.
+
+Indexes and constraints:
+
+- `assessment_instance_school_id_idx`, `assessment_instance_class_subject_id_idx`, `assessment_instance_term_id_idx`, `assessment_instance_assessment_type_definition_id_idx`
+- `assessment_instance_type_number_unique` (one numbered slot per class-subject + term + assessment type, soft-delete aware; a soft delete frees the number for reuse)
+- `assessment_instance_status_check` (`OPEN`/`CLOSED`), `assessment_instance_number_check` (`instance_number >= 1`)
+- composite FKs `(school_id, class_subject_id)` → `class_subject(school_id, id)`, `(school_id, term_id)` → `term(school_id, id)`, `(school_id, assessment_type_definition_id)` → `assessment_type_definition(school_id, id)`, `(school_id, grading_policy_id)` → `grading_policy(school_id, id)`, `(school_id, created_by)` → `user(school_id, id)`
+
+### `student_assessment_result`
+
+One student's result for one assessment instance (roadmap §11.3). States are `GRADED | MISSING | ABSENT | EXCUSED | NOT_APPLICABLE`; only `GRADED` carries a value, and zero is a valid grade that never means missing (AGENTS.md §9.1) - enforced by a state/value coherence CHECK.
+
+Key columns: `id`, `school_id`, `assessment_instance_id`, `student_id`, `state`, `result_hundredths` (integer hundredths, 0..2000 physical bound; the configured scale is enforced by the service), `entered_by`, `entered_at`, lifecycle metadata.
+
+Indexes and constraints:
+
+- `student_assessment_result_school_id_idx`, `student_assessment_result_assessment_instance_id_idx`, `student_assessment_result_student_id_idx`
+- `student_assessment_result_instance_student_unique` (one active result per instance + student, soft-delete aware)
+- `student_assessment_result_state_check`, `student_assessment_result_hundredths_check`, `student_assessment_result_state_value_check`
+- composite FKs `(school_id, assessment_instance_id)` → `assessment_instance(school_id, id)`, `(school_id, student_id)` → `student(school_id, id)`, `(school_id, entered_by)` → `user(school_id, id)`
+
+Optimistic concurrency is handled at the repository layer: updates compare `record_version` and return a conflict instead of overwriting a concurrent edit.
+
 ## Migrations
 
 SQLite migration files live in `packages/db/migrations/sqlite`.
@@ -266,6 +296,10 @@ These three were renumbered (`0008`/`0009`/`0010` → `0013`/`0014`/`0015`) beca
 `0018_academic_year_status.sql` adds the academic-year lifecycle (roadmap §9.3): a `status` column (`DRAFT | ACTIVE | CLOSED`) with a CHECK, a partial unique index enforcing at most one ACTIVE year per school, and a backfill that marks the existing current year ACTIVE (and any other years CLOSED). All existing rows are preserved; the backfill is safe on non-empty databases.
 
 `0019_structure_configuration.sql` adds the Phase 3 structure-configuration tables (roadmap §9.5/§9.6): `level_subject` (level-scope curriculum matrix with coefficient ≥ 1 CHECK and a soft-delete-aware per level+subject unique index), `subject_group` (school-defined groups with a school-scoped unique name) and `subject_group_member` (ordered, soft-delete-aware membership). All three are additive and safe for non-empty databases.
+
+`0020_grading_policy.sql` adds the versioned grading-policy model (roadmap §9.7-§9.10): `grading_policy` (versioned header `DRAFT -> PUBLISHED -> SUPERSEDED` with scale/pass-threshold/precision/rounding), `assessment_type_definition` (`SINGLE | REPEATABLE` with min/max occurrences, required flag, teacher-instance-creation flag), `derived_result_definition` (V1 operation `MEAN`), `subject_result_definition` (exactly one weighted official subject result) with `subject_result_input` (weighted sources), `policy_scope` (school default -> level -> level + subject, shape-checked, one published policy per scope slot), and the versioned `appreciation_scale`/`appreciation_band` pair. Calculation-graph validity (acyclic, weights totaling 100%) is enforced by the pure domain at publish time.
+
+`0021_assessment_results.sql` adds the Phase 5.1 assessment model (roadmap §11.0-§11.3): `assessment_instance` (one administered instance per class-subject + term + assessment-type definition, numbered within the type's occurrence window, bound to the resolved published policy, `OPEN | CLOSED` lifecycle with close metadata) and `student_assessment_result` (one row per student per instance with states `GRADED | MISSING | ABSENT | EXCUSED | NOT_APPLICABLE`; only `GRADED` carries a value - zero is a valid grade and never means missing - enforced by a state/value CHECK plus a physical 0..2000 hundredths bound). It also adds the `term_school_id_id_unique` composite index (required by the new tenant-scoped FK from `assessment_instance` to `term`) and registers the `GRADES` school module by rebuilding the `school_module_config` CHECK and backfilling an enabled `GRADES` row for every school that lacks one. Like 0017/0012/0004, it is a table-rebuild migration (SQLite cannot alter a CHECK constraint in place) and preserves all existing rows.
 
 ## Seed Policy
 
