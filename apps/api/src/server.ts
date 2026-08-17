@@ -32,6 +32,12 @@ import {
   GradingPolicyService,
   registerConfigurationRoutes,
 } from './modules/configuration/index.js';
+import {
+  AssessmentInstancesService,
+  GradeContextService,
+  registerGradesRoutes,
+  StudentResultsService,
+} from './modules/grades/index.js';
 import { ImportsService, registerImportsRoutes } from './modules/imports/index.js';
 import {
   GuardiansService,
@@ -220,15 +226,16 @@ export function buildServer(options: BuildServerOptions = {}) {
         ...(options.auth?.now ? { now: options.auth.now } : {}),
       }),
     });
+    const gradingPolicyService = new GradingPolicyService(database, {
+      ...(options.auth?.now ? { now: options.auth.now } : {}),
+    });
     registerConfigurationRoutes(server, {
       authService,
       configurationService: new ConfigurationService(database),
       academicYearsService: new AcademicYearsService(database, {
         ...(options.auth?.now ? { now: options.auth.now } : {}),
       }),
-      gradingPolicyService: new GradingPolicyService(database, {
-        ...(options.auth?.now ? { now: options.auth.now } : {}),
-      }),
+      gradingPolicyService,
       appreciationService: new AppreciationService(database, {
         ...(options.auth?.now ? { now: options.auth.now } : {}),
       }),
@@ -272,6 +279,15 @@ export function buildServer(options: BuildServerOptions = {}) {
         ...(options.auth?.now ? { now: options.auth.now } : {}),
       }),
       curriculumService: new CurriculumService(database),
+    });
+
+    registerGradesRoutes(server, {
+      authService,
+      gradeContextService: new GradeContextService(database, gradingPolicyService),
+      assessmentInstancesService: new AssessmentInstancesService(database, gradingPolicyService, {
+        ...(options.auth?.now ? { now: options.auth.now } : {}),
+      }),
+      studentResultsService: new StudentResultsService(database, gradingPolicyService),
     });
   }
 
