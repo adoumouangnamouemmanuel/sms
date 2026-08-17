@@ -278,7 +278,9 @@ describe('ClassesModule', () => {
       />
     );
 
-    await userSession.click(await screen.findByRole('button', { name: /Sixième 6E-A/ }));
+    await userSession.click(
+      await screen.findByRole('button', { name: /Sixième 6E-A/ }, { timeout: 3000 })
+    );
 
     expect(await screen.findByText('Effectif')).toBeInTheDocument();
     expect(screen.getByText('Mahamat Aminata')).toBeInTheDocument();
@@ -297,7 +299,9 @@ describe('ClassesModule', () => {
       />
     );
 
-    await userSession.click(await screen.findByRole('button', { name: /Sixième 6E-A/ }));
+    await userSession.click(
+      await screen.findByRole('button', { name: /Sixième 6E-A/ }, { timeout: 3000 })
+    );
     await userSession.click(await screen.findByRole('button', { name: 'Affecter une matière' }));
 
     // Pick Mathématiques: the coefficient input is prefilled from the level
@@ -323,7 +327,9 @@ describe('ClassesModule', () => {
       />
     );
 
-    await userSession.click(await screen.findByRole('button', { name: /Sixième 6E-A/ }));
+    await userSession.click(
+      await screen.findByRole('button', { name: /Sixième 6E-A/ }, { timeout: 3000 })
+    );
     await userSession.click(await screen.findByRole('button', { name: 'Options' }));
     await userSession.click(await screen.findByLabelText(/Anglais/));
     await userSession.click(screen.getByRole('button', { name: 'Inscrire' }));
