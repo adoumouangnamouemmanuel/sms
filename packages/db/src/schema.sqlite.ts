@@ -1,5 +1,6 @@
 import {
   ACADEMIC_YEAR_STATUSES,
+  ASSESSMENT_INSTANCE_STATUSES,
   ASSESSMENT_OCCURRENCE_MODES,
   AUTH_USER_ROLES,
   CONFIG_LIFECYCLE_STATUSES,
@@ -12,7 +13,9 @@ import {
   POLICY_SCOPE_TYPES,
   ROUNDING_MODES,
   SCHOOL_SETUP_STATUSES,
+  STUDENT_RESULT_STATES,
   SUBJECT_CATEGORIES,
+  type AssessmentInstanceStatus,
   type AssessmentOccurrenceMode,
   type AuthUserRole,
   type ConfigLifecycleStatus,
@@ -22,6 +25,7 @@ import {
   type RoundingMode,
   type SchoolModuleName,
   type SchoolSetupStatus,
+  type StudentResultState,
 } from '@edutrack/shared';
 import { sql } from 'drizzle-orm';
 import {
@@ -59,13 +63,17 @@ export const derivedOperations = DERIVED_OPERATIONS;
 export const roundingModes = ROUNDING_MODES;
 export const policyScopeTypes = POLICY_SCOPE_TYPES;
 export const configLifecycleStatuses = CONFIG_LIFECYCLE_STATUSES;
+export const assessmentInstanceStatuses = ASSESSMENT_INSTANCE_STATUSES;
+export const studentResultStates = STUDENT_RESULT_STATES;
 // Re-exported directly (not redefined) so the shared types stay canonical.
 export type {
+  AssessmentInstanceStatus,
   AssessmentOccurrenceMode,
   ConfigLifecycleStatus,
   DerivedOperation,
   PolicyScopeType,
   RoundingMode,
+  StudentResultState,
 };
 
 export const auditOutcomes = ['SUCCESS', 'FAILURE'] as const;
@@ -141,6 +149,8 @@ export const term = sqliteTable(
   (table) => [
     index('term_school_id_idx').on(table.schoolId),
     index('term_academic_year_id_idx').on(table.academicYearId),
+    // Composite identity so tenant-scoped FKs can reference (school_id, id).
+    uniqueIndex('term_school_id_id_unique').on(table.schoolId, table.id),
     uniqueIndex('term_academic_year_current_unique')
       .on(table.academicYearId)
       .where(sql`${table.isCurrent} = true`),
@@ -208,7 +218,7 @@ export const schoolModuleConfig = sqliteTable(
     uniqueIndex('school_module_config_school_module_unique').on(table.schoolId, table.moduleName),
     check(
       'school_module_config_module_name_check',
-      sql`${table.moduleName} in ('SCHOOL_SETUP', 'ACADEMIC_STRUCTURE', 'STUDENTS', 'TEACHERS', 'CLASSES', 'CONFIGURATION')`
+      sql`${table.moduleName} in ('SCHOOL_SETUP', 'ACADEMIC_STRUCTURE', 'STUDENTS', 'TEACHERS', 'CLASSES', 'CONFIGURATION', 'GRADES')`
     ),
   ]
 );
@@ -1062,6 +1072,149 @@ export const appreciationBand = sqliteTable(
     foreignKey({
       columns: [table.schoolId, table.appreciationScaleId],
       foreignColumns: [appreciationScale.schoolId, appreciationScale.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+  ]
+);
+
+// ---------------------------------------------------------------------------
+// Assessment instances + student results (Phase 5, roadmap §11.0-§11.3)
+// ---------------------------------------------------------------------------
+
+/**
+ * One administered assessment (Devoir 1, Composition...) for a class-subject
+ * in a term, pinned to the published grading policy that governs it.
+ * REPEATABLE types produce numbered instances; SINGLE types exactly one.
+ */
+export const assessmentInstance = sqliteTable(
+  'assessment_instance',
+  {
+    id: uuidPrimaryKey(),
+    ...tenantColumns(),
+    classSubjectId: text('class_subject_id').notNull(),
+    termId: text('term_id').notNull(),
+    assessmentTypeDefinitionId: text('assessment_type_definition_id').notNull(),
+    gradingPolicyId: text('grading_policy_id').notNull(),
+    instanceNumber: integer('instance_number').notNull(),
+    label: text('label').notNull(),
+    status: text('status').$type<AssessmentInstanceStatus>().notNull().default('OPEN'),
+    createdBy: text('created_by'),
+    closedBy: text('closed_by'),
+    closedAt: text('closed_at'),
+    closeReason: text('close_reason'),
+    ...recordLifecycleColumns(),
+  },
+  (table) => [
+    index('assessment_instance_school_id_idx').on(table.schoolId),
+    index('assessment_instance_class_subject_id_idx').on(table.classSubjectId),
+    index('assessment_instance_term_id_idx').on(table.termId),
+    index('assessment_instance_assessment_type_definition_id_idx').on(
+      table.assessmentTypeDefinitionId
+    ),
+    uniqueIndex('assessment_instance_school_id_id_unique').on(table.schoolId, table.id),
+    // One numbered slot per (class-subject, term, assessment type); a soft
+    // delete frees the number for reuse (e.g. a mistaken duplicate).
+    uniqueIndex('assessment_instance_type_number_unique')
+      .on(
+        table.schoolId,
+        table.classSubjectId,
+        table.termId,
+        table.assessmentTypeDefinitionId,
+        table.instanceNumber
+      )
+      .where(sql`${table.deletedAt} is null`),
+    check('assessment_instance_status_check', sql`${table.status} in ('OPEN', 'CLOSED')`),
+    check('assessment_instance_number_check', sql`${table.instanceNumber} >= 1`),
+    foreignKey({
+      columns: [table.schoolId, table.classSubjectId],
+      foreignColumns: [classSubject.schoolId, classSubject.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.termId],
+      foreignColumns: [term.schoolId, term.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.assessmentTypeDefinitionId],
+      foreignColumns: [assessmentTypeDefinition.schoolId, assessmentTypeDefinition.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.gradingPolicyId],
+      foreignColumns: [gradingPolicy.schoolId, gradingPolicy.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.createdBy],
+      foreignColumns: [user.schoolId, user.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+  ]
+);
+
+/**
+ * One student's result for one assessment instance (AGENTS.md §9.1).
+ * Zero is a valid stored grade and never means missing; only GRADED carries
+ * a value (MISSING/ABSENT/EXCUSED/NOT_APPLICABLE are states, not marks).
+ */
+export const studentAssessmentResult = sqliteTable(
+  'student_assessment_result',
+  {
+    id: uuidPrimaryKey(),
+    ...tenantColumns(),
+    assessmentInstanceId: text('assessment_instance_id').notNull(),
+    studentId: text('student_id').notNull(),
+    state: text('state').$type<StudentResultState>().notNull().default('MISSING'),
+    resultHundredths: integer('result_hundredths'),
+    enteredBy: text('entered_by'),
+    enteredAt: text('entered_at'),
+    ...recordLifecycleColumns(),
+  },
+  (table) => [
+    index('student_assessment_result_school_id_idx').on(table.schoolId),
+    index('student_assessment_result_assessment_instance_id_idx').on(table.assessmentInstanceId),
+    index('student_assessment_result_student_id_idx').on(table.studentId),
+    uniqueIndex('student_assessment_result_school_id_id_unique').on(table.schoolId, table.id),
+    uniqueIndex('student_assessment_result_instance_student_unique')
+      .on(table.schoolId, table.assessmentInstanceId, table.studentId)
+      .where(sql`${table.deletedAt} is null`),
+    check(
+      'student_assessment_result_state_check',
+      sql`${table.state} in ('GRADED', 'MISSING', 'ABSENT', 'EXCUSED', 'NOT_APPLICABLE')`
+    ),
+    // Physical upper bound of 20.00; the configured scale is enforced by the
+    // service (policy scale x 100) since the policy is resolved at runtime.
+    check(
+      'student_assessment_result_hundredths_check',
+      sql`${table.resultHundredths} is null OR (${table.resultHundredths} >= 0 AND ${table.resultHundredths} <= 2000)`
+    ),
+    // State/value coherence: only GRADED carries a value.
+    check(
+      'student_assessment_result_state_value_check',
+      sql`(${table.state} = 'GRADED' AND ${table.resultHundredths} IS NOT NULL) OR (${table.state} <> 'GRADED' AND ${table.resultHundredths} IS NULL)`
+    ),
+    foreignKey({
+      columns: [table.schoolId, table.assessmentInstanceId],
+      foreignColumns: [assessmentInstance.schoolId, assessmentInstance.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.studentId],
+      foreignColumns: [student.schoolId, student.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.enteredBy],
+      foreignColumns: [user.schoolId, user.id],
     })
       .onDelete('restrict')
       .onUpdate('cascade'),
