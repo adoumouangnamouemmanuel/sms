@@ -535,14 +535,14 @@ Do not freeze the grade schema until all of these are true:
 ### 10.5 Teacher subject assignments (reuse, scope note)
 
 - [x] Assign teachers to class-subjects for the academic year - an operational concern, kept out of permanent academic configuration.
-- [ ] Roster and grade-entry contexts resolve deterministically from configured curriculum + assignments once Phase 3 configuration is in place.
+- [x] Roster and grade-entry contexts resolve deterministically from configured curriculum + assignments once Phase 3 configuration is in place.
 
 ### 10.6 Phase 4 gate
 
 - [x] Import gate: 1,000 rows without duplicates or partial corruption; reimport idempotent; duplicate names distinguishable by code.
 - [x] Teacher assignment and optional-subject authorization tests pass; transfer and historical-enrolment tests pass.
 - [x] A SchoolMaster configures a realistic class and curriculum from a pilot fixture (evidence: `docs/phase-4-gate.md`, `apps/api/src/test/phase4.gate.test.ts`).
-- [ ] Grade-entry contexts can be generated from configuration + operations (depends on Phase 3).
+- [x] Grade-entry contexts can be generated from configuration + operations (depends on Phase 3).
 
 ## 11. Phase 5 - Assessment, grade entry and validation (REBUILT)
 
@@ -560,23 +560,23 @@ Do not freeze the grade schema until all of these are true:
 
 ### 11.0 Legacy Phase 5 rollback/reconciliation
 
-- [ ] Inspect existing migrations/schema/services/routes/UI/tests; identify reusable patterns; document the migration/reconciliation.
-- [ ] Remove the single-result source of truth; establish assessment-instance + student-assessment-result as the one target source of truth (no indefinite dual-write).
-- [ ] When migrating demo data, map legacy single results only to an explicitly configured single-result policy; never infer a universal policy.
+- [x] Inspect existing migrations/schema/services/routes/UI/tests; identify reusable patterns; document the migration/reconciliation (evidence: `docs/phase-5.1-plan.md`).
+- [x] Remove the single-result source of truth; establish assessment-instance + student-assessment-result as the one target source of truth (no indefinite dual-write). The legacy `submission_result` model never reached develop, so there is no production data to migrate; the rebuilt model is the only source of truth.
+- [x] When migrating demo data, map legacy single results only to an explicitly configured single-result policy; never infer a universal policy. No legacy data exists in this codebase; the rule is recorded in `docs/phase-5.1-plan.md`.
 
 ### 11.1 Grade context and policy resolution
 
-- [ ] Given teacher + year + term + class + subject: authorize the teacher, resolve the roster, resolve the pinned published grading-policy version, expose assessment definitions and current instances, expose readiness.
-- [ ] Unconfigured scope cannot enter grades and receives an actionable French message.
+- [x] Given teacher + year + term + class + subject: authorize the teacher, resolve the roster, resolve the pinned published grading-policy version, expose assessment definitions and current instances, expose readiness.
+- [x] Unconfigured scope cannot enter grades and receives an actionable French message.
 
 ### 11.2 Assessment instance management
 
-- [ ] Create actual instances (Devoir 1..n, Composition, ...) per the resolved policy: repeatable creation with min/max enforcement (e.g. 2–6 devoirs), single-assessment rules, ordering, safe lifecycle, audit for deletion/closure once marks exist.
+- [x] Create actual instances (Devoir 1..n, Composition, ...) per the resolved policy: repeatable creation with min/max enforcement (e.g. 2–6 devoirs), single-assessment rules, ordering, safe lifecycle, audit for deletion/closure once marks exist.
 
 ### 11.3 Student assessment-result persistence
 
-- [ ] Per-student, per-assessment-instance results with states `GRADED | MISSING | ABSENT | EXCUSED | NOT_APPLICABLE`; zero persists as zero and is never confused with missing.
-- [ ] Optimistic concurrency, tenant-scoped uniqueness, scale-validated ranges, audit where required. `ABSENT`/`EXCUSED` calculation semantics require an explicit decision before use.
+- [x] Per-student, per-assessment-instance results with states `GRADED | MISSING | ABSENT | EXCUSED | NOT_APPLICABLE`; zero persists as zero and is never confused with missing.
+- [x] Optimistic concurrency, tenant-scoped uniqueness, scale-validated ranges, audit where required. `ABSENT`/`EXCUSED` calculation semantics require an explicit decision before use (decision deferred to the calculation phase; persistence stores the states verbatim).
 
 ### 11.4 Dynamic grade-entry grid
 
