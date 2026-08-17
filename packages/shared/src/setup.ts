@@ -23,6 +23,7 @@ export const IMPLEMENTED_SCHOOL_MODULES = [
   'TEACHERS',
   'CLASSES',
   'CONFIGURATION',
+  'GRADES',
 ] as const;
 export type SchoolModuleName = (typeof IMPLEMENTED_SCHOOL_MODULES)[number];
 
