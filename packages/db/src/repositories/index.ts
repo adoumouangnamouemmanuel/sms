@@ -1,5 +1,6 @@
 export * from './academic-year.repository.js';
 export * from './appreciation.repository.js';
+export * from './assessment-instance.repository.js';
 export * from './audit-log.repository.js';
 export * from './base.js';
 export * from './class-enrollment.repository.js';
@@ -15,6 +16,7 @@ export * from './refresh-session.repository.js';
 export * from './school.repository.js';
 export * from './school-module-config.repository.js';
 export * from './student.repository.js';
+export * from './student-assessment-result.repository.js';
 export * from './student-guardian.repository.js';
 export * from './subject-group.repository.js';
 export * from './student-subject-enrollment.repository.js';
