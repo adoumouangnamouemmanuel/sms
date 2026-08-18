@@ -4,18 +4,21 @@ import type { AssessmentInstancesService } from './assessment-instances.service.
 import type { GradeContextService } from './grade-context.service.js';
 import { GradesController } from './grades.controller.js';
 import type { StudentResultsService } from './student-results.service.js';
+import type { SubmissionsService } from './submissions.service.js';
 
 export interface RegisterGradesRoutesOptions {
   authService: AuthService;
   gradeContextService: GradeContextService;
   assessmentInstancesService: AssessmentInstancesService;
   studentResultsService: StudentResultsService;
+  submissionsService: SubmissionsService;
 }
 
 /**
- * Registers the Phase 5.1 grade routes (roadmap §11.1-§11.3):
- * deterministic grade context, assessment-instance lifecycle, and
- * student assessment results with optimistic concurrency.
+ * Registers the Phase 5 grade routes (roadmap §11.1-§11.3, §11.7):
+ * deterministic grade context, assessment-instance lifecycle, student
+ * assessment results with optimistic concurrency, and the DRAFT -> SUBMITTED
+ * submission lifecycle with a backend completeness re-check.
  */
 export function registerGradesRoutes(
   server: FastifyInstance,
@@ -25,7 +28,8 @@ export function registerGradesRoutes(
     options.authService,
     options.gradeContextService,
     options.assessmentInstancesService,
-    options.studentResultsService
+    options.studentResultsService,
+    options.submissionsService
   );
 
   // Grade context (Phase 4 gate 10.6 bridge)
@@ -39,4 +43,9 @@ export function registerGradesRoutes(
   // Student results (roadmap §11.3)
   server.get('/assessment-instances/:instanceId/results', controller.listResults);
   server.put('/assessment-instances/:instanceId/results', controller.saveResults);
+
+  // Submissions (roadmap §11.7)
+  server.post('/grades/submissions', controller.getOrCreateSubmission);
+  server.get('/grades/submissions/:submissionId', controller.getSubmission);
+  server.post('/grades/submissions/:submissionId/submit', controller.submitSubmission);
 }

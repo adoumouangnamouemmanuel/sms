@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   closeAssessmentInstanceRequestSchema,
   createAssessmentInstanceRequestSchema,
+  getOrCreateSubmissionRequestSchema,
   gradeContextQuerySchema,
   listAssessmentInstancesQuerySchema,
   saveAssessmentResultsRequestSchema,
@@ -13,6 +14,7 @@ import { GradesServiceError } from './grades.errors.js';
 import type { AssessmentInstancesService } from './assessment-instances.service.js';
 import type { GradeContextService } from './grade-context.service.js';
 import type { StudentResultsService } from './student-results.service.js';
+import type { SubmissionsService } from './submissions.service.js';
 
 /** Handles grades HTTP validation, auth, and response envelopes (Phase 5.1). */
 export class GradesController {
@@ -20,7 +22,8 @@ export class GradesController {
     private readonly authService: AuthService,
     private readonly gradeContextService: GradeContextService,
     private readonly assessmentInstancesService: AssessmentInstancesService,
-    private readonly studentResultsService: StudentResultsService
+    private readonly studentResultsService: StudentResultsService,
+    private readonly submissionsService: SubmissionsService
   ) {}
 
   /** Phase 4 gate 10.6: the deterministic grade-entry context. */
@@ -127,6 +130,68 @@ export class GradesController {
         success: true,
         data: this.studentResultsService.list(actor, readParam(request, 'instanceId')),
         message: 'Résultats chargés.',
+      });
+    } catch (error) {
+      return sendGradesError(reply, error);
+    }
+  };
+
+  readonly getOrCreateSubmission = async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsedBody = getOrCreateSubmissionRequestSchema.safeParse(request.body);
+
+    if (!parsedBody.success) {
+      return sendValidationError(reply, parsedBody.error);
+    }
+
+    try {
+      const actor = await this.authenticateRequest(request);
+
+      return await reply.send({
+        success: true,
+        data: {
+          submission: this.submissionsService.getOrCreate(
+            actor,
+            parsedBody.data,
+            getRequestAuditContext(request)
+          ),
+        },
+        message: 'Soumission prête pour la saisie.',
+      });
+    } catch (error) {
+      return sendGradesError(reply, error);
+    }
+  };
+
+  readonly getSubmission = async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const actor = await this.authenticateRequest(request);
+
+      return await reply.send({
+        success: true,
+        data: {
+          submission: this.submissionsService.get(actor, readParam(request, 'submissionId')),
+        },
+        message: 'Soumission chargée.',
+      });
+    } catch (error) {
+      return sendGradesError(reply, error);
+    }
+  };
+
+  readonly submitSubmission = async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const actor = await this.authenticateRequest(request);
+
+      return await reply.send({
+        success: true,
+        data: {
+          submission: this.submissionsService.submit(
+            actor,
+            readParam(request, 'submissionId'),
+            getRequestAuditContext(request)
+          ),
+        },
+        message: 'Notes soumises pour validation.',
       });
     } catch (error) {
       return sendGradesError(reply, error);

@@ -3,10 +3,12 @@ import {
   createClassEnrollmentRepository,
   createClassSubjectRepository,
   createClassroomRepository,
+  createGradeSubmissionRepository,
   createStudentRepository,
   createSubjectRepository,
   createTenantContext,
   type EduTrackDatabase,
+  type GradeSubmissionRecord,
   type StudentRecord,
 } from '@edutrack/db';
 import { can } from '@edutrack/domain';
@@ -100,10 +102,19 @@ export class GradeContextService {
           decimalPrecision: 0,
           roundingMode: 'HALF_UP',
           matchedScope: 'SCHOOL_DEFAULT',
+          derivedResults: [],
+          subjectResult: {
+            name: '',
+            shortName: '',
+            precision: 0,
+            roundingMode: 'HALF_UP',
+            inputs: [],
+          },
         },
         assessmentTypes: [],
         roster,
         configured: false,
+        submission: null,
       };
     }
 
@@ -111,6 +122,10 @@ export class GradeContextService {
     const instances = createAssessmentInstanceRepository(this.db, tenant).listForClassSubjectTerm(
       classSubject.id,
       query.termId
+    );
+    const submission = createGradeSubmissionRepository(this.db, tenant).findByTermClassSubject(
+      query.termId,
+      classSubject.id
     );
 
     return {
@@ -128,6 +143,25 @@ export class GradeContextService {
         decimalPrecision: policy.decimalPrecision,
         roundingMode: policy.roundingMode,
         matchedScope: resolution.resolved.matchedScope,
+        derivedResults: policy.derivedResults.map((derived) => ({
+          id: derived.id ?? '',
+          name: derived.name,
+          shortName: derived.shortName,
+          operation: derived.operation,
+          sourceDefinitionIds: derived.sourceDefinitionIds,
+          precision: derived.precision,
+          roundingMode: derived.roundingMode,
+        })),
+        subjectResult: {
+          name: policy.subjectResult.name,
+          shortName: policy.subjectResult.shortName,
+          precision: policy.subjectResult.precision,
+          roundingMode: policy.subjectResult.roundingMode,
+          inputs: policy.subjectResult.inputs.map((input) => ({
+            sourceDefinitionId: input.sourceDefinitionId,
+            weight: input.weight,
+          })),
+        },
       },
       assessmentTypes: policy.assessmentTypes
         .filter(
@@ -155,6 +189,31 @@ export class GradeContextService {
         })),
       roster,
       configured: true,
+      submission: submission ? toSubmissionView(submission) : null,
     };
   }
+}
+
+function toSubmissionView(row: GradeSubmissionRecord): GradeContextResponse['submission'] {
+  return {
+    id: row.id,
+    schoolId: row.schoolId,
+    termId: row.termId,
+    classSubjectId: row.classSubjectId,
+    teacherId: row.teacherId,
+    status: row.status,
+    submittedAt: row.submittedAt,
+    submittedBy: row.submittedBy,
+    validatedAt: row.validatedAt,
+    validatedBy: row.validatedBy,
+    returnedAt: row.returnedAt,
+    returnedBy: row.returnedBy,
+    returnReason: row.returnReason,
+    reopenedAt: row.reopenedAt,
+    reopenedBy: row.reopenedBy,
+    reopenReason: row.reopenReason,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    recordVersion: row.recordVersion,
+  };
 }

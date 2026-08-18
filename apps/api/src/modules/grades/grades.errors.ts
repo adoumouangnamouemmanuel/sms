@@ -11,6 +11,10 @@ export type GradesErrorCode =
   | 'RESULT_STALE_VERSION'
   | 'RESULT_STATE_VALUE_MISMATCH'
   | 'STUDENT_NOT_ENROLLED'
+  | 'SUBMISSION_INCOMPLETE'
+  | 'SUBMISSION_LOCKED'
+  | 'SUBMISSION_NOT_FOUND'
+  | 'SUBMISSION_NOT_EDITABLE'
   | 'GRADES_FAILED';
 
 /** Public-safe grades error with a stable API code. */
@@ -110,5 +114,34 @@ export function studentNotEnrolled() {
     'STUDENT_NOT_ENROLLED',
     422,
     'Un élève de la liste n’est pas inscrit dans cette classe.'
+  );
+}
+
+export function submissionNotFound() {
+  return new GradesServiceError('SUBMISSION_NOT_FOUND', 404, 'Soumission introuvable.');
+}
+
+export function submissionLocked() {
+  return new GradesServiceError(
+    'SUBMISSION_LOCKED',
+    409,
+    'La soumission est verrouillée : les notes ont déjà été soumises pour validation.'
+  );
+}
+
+export function submissionNotEditable() {
+  return new GradesServiceError(
+    'SUBMISSION_NOT_EDITABLE',
+    409,
+    'Cette soumission ne peut plus être modifiée dans son état actuel.'
+  );
+}
+
+/** Machine-readable blocking reasons ride in the message (roadmap §11.6). */
+export function submissionIncomplete(reasons: string[]) {
+  return new GradesServiceError(
+    'SUBMISSION_INCOMPLETE',
+    422,
+    `La soumission est incomplète : ${reasons.join(' ')}`
   );
 }

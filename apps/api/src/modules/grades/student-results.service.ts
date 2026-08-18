@@ -4,6 +4,7 @@ import {
   createClassEnrollmentRepository,
   createClassSubjectRepository,
   createClassroomRepository,
+  createGradeSubmissionRepository,
   createStudentAssessmentResultRepository,
   createStudentRepository,
   createTenantContext,
@@ -23,6 +24,7 @@ import {
   resultStaleVersion,
   resultStateValueMismatch,
   studentNotEnrolled,
+  submissionLocked,
 } from './grades.errors.js';
 
 /**
@@ -147,6 +149,16 @@ export class StudentResultsService {
       );
       if (!resolution.resolved) {
         throw gradingPolicyNotResolved();
+      }
+
+      // Teacher editing is locked once the submission leaves DRAFT
+      // (roadmap §11.7): results cannot drift under a submitted lifecycle.
+      const submission = createGradeSubmissionRepository(
+        transaction,
+        tenant
+      ).findAnyByTermClassSubject(instance.termId, instance.classSubjectId);
+      if (submission && submission.status !== 'DRAFT') {
+        throw submissionLocked();
       }
 
       const enrolledIds = new Set(

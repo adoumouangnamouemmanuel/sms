@@ -37,6 +37,7 @@ import {
   GradeContextService,
   registerGradesRoutes,
   StudentResultsService,
+  SubmissionsService,
 } from './modules/grades/index.js';
 import { ImportsService, registerImportsRoutes } from './modules/imports/index.js';
 import {
@@ -288,6 +289,7 @@ export function buildServer(options: BuildServerOptions = {}) {
         ...(options.auth?.now ? { now: options.auth.now } : {}),
       }),
       studentResultsService: new StudentResultsService(database, gradingPolicyService),
+      submissionsService: new SubmissionsService(database, gradingPolicyService),
     });
   }
 
