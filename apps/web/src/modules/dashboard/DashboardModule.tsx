@@ -6,6 +6,7 @@ import type {
 } from '@edutrack/shared';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TeacherDashboard } from './TeacherDashboard';
 import { useDashboardState, type DashboardClient } from './useDashboardState';
 
 export interface DashboardModuleProps {
@@ -51,6 +52,22 @@ export function DashboardModule({
   const classesTotal = distribution.reduce((sum, level) => sum + level.classes, 0);
   const studentsTotal = distribution.reduce((sum, level) => sum + level.students, 0);
   const hasStructure = distribution.length > 0;
+
+  // Teachers see a purpose-built dashboard; SchoolMaster sees the admin overview.
+  if (user.role === 'TEACHER') {
+    return (
+      <TeacherDashboard
+        apiBaseUrl={apiBaseUrl}
+        {...(capabilityToken ? { capabilityToken } : {})}
+        setupState={setupState}
+        user={user}
+        onNavigateToGrades={(classroomId, subjectId) => {
+          sessionStorage.setItem('edutrack-grades-nav', JSON.stringify({ classroomId, subjectId }));
+          onNavigate('GRADES');
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
