@@ -442,6 +442,7 @@ export function ConfigurationModule({
                 {...(capabilityToken ? { capabilityToken } : {})}
                 {...(client ? { client } : {})}
                 {...(onSessionExpired ? { onSessionExpired } : {})}
+                {...(onSetupStateChange ? { onSetupStateChange } : {})}
               />
             ) : null}
 

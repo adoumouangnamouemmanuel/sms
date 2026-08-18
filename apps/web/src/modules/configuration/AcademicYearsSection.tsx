@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { formatISODate } from '../../components/dateFormat';
 import { formInputClassName, ModalCancelButton, ModalShell } from '../people/ui';
 import type { ConfigurationClient } from './ConfigurationModule';
+import type { SetupStateResponse } from '@edutrack/shared';
 import {
   changeAcademicYearStatus as changeAcademicYearStatusRequest,
   ConfigurationApiError,
@@ -28,11 +29,13 @@ export function AcademicYearsSection({
   capabilityToken,
   client,
   onSessionExpired,
+  onSetupStateChange,
 }: {
   apiBaseUrl: string | null;
   capabilityToken?: string;
   client?: ConfigurationClient;
   onSessionExpired?: () => void;
+  onSetupStateChange?: (state: SetupStateResponse) => void;
 }) {
   const { t } = useTranslation();
   const [response, setResponse] = useState<AcademicYearsResponse | null>(null);
@@ -107,6 +110,18 @@ export function AcademicYearsSection({
       }
 
       await load();
+
+      // Refresh the shell's setupState so academicYear, terms, etc. reflect
+      // the new active year across all screens (dashboard, grades, etc.).
+      if (onSetupStateChange && apiBaseUrl) {
+        try {
+          const { getSetupState } = await import('../setup/setupApi');
+          const freshState = await getSetupState(apiBaseUrl, requestOptions());
+          onSetupStateChange(freshState);
+        } catch {
+          // Non-critical: the section itself already refreshed.
+        }
+      }
     } catch (error) {
       if (error instanceof ConfigurationApiError && error.code === 'INVALID_ACCESS_TOKEN') {
         onSessionExpiredRef.current?.();
