@@ -259,6 +259,19 @@ Indexes and constraints:
 
 Optimistic concurrency is handled at the repository layer: updates compare `record_version` and return a conflict instead of overwriting a concurrent edit.
 
+### `grade_submission`
+
+Tracks a teacher's submission of grades for one class-subject + term (roadmap §11.7). The lifecycle is `DRAFT -> SUBMITTED`; once submitted, grade results for locked instances are read-only until a SchoolMaster reopens them.
+
+Key columns: `id`, `school_id`, `class_subject_id`, `term_id`, `teacher_id` (nullable - SchoolMaster submissions may have no assigned teacher), `status` (`DRAFT | SUBMITTED`), `submitted_at`, `submitted_by`, `submission_notes`, `grading_policy_id`, lifecycle metadata.
+
+Indexes and constraints:
+
+- `grade_submission_school_id_idx`, `grade_submission_class_subject_id_idx`, `grade_submission_term_id_idx`, `grade_submission_teacher_id_idx`
+- `grade_submission_class_subject_term_unique` (one submission per class-subject + term, soft-delete aware)
+- `grade_submission_status_check` (`DRAFT`/`SUBMITTED`)
+- composite FKs `(school_id, class_subject_id)` → `class_subject(school_id, id)`, `(school_id, term_id)` → `term(school_id, id)`, `(school_id, teacher_id)` → `teacher(school_id, id)`, `(school_id, submitted_by)` → `user(school_id, id)`, `(school_id, grading_policy_id)` → `grading_policy(school_id, id)`
+
 ## Migrations
 
 SQLite migration files live in `packages/db/migrations/sqlite`.
@@ -298,6 +311,8 @@ These three were renumbered (`0008`/`0009`/`0010` → `0013`/`0014`/`0015`) beca
 `0019_structure_configuration.sql` adds the Phase 3 structure-configuration tables (roadmap §9.5/§9.6): `level_subject` (level-scope curriculum matrix with coefficient ≥ 1 CHECK and a soft-delete-aware per level+subject unique index), `subject_group` (school-defined groups with a school-scoped unique name) and `subject_group_member` (ordered, soft-delete-aware membership). All three are additive and safe for non-empty databases.
 
 `0020_grading_policy.sql` adds the versioned grading-policy model (roadmap §9.7-§9.10): `grading_policy` (versioned header `DRAFT -> PUBLISHED -> SUPERSEDED` with scale/pass-threshold/precision/rounding), `assessment_type_definition` (`SINGLE | REPEATABLE` with min/max occurrences, required flag, teacher-instance-creation flag), `derived_result_definition` (V1 operation `MEAN`), `subject_result_definition` (exactly one weighted official subject result) with `subject_result_input` (weighted sources), `policy_scope` (school default -> level -> level + subject, shape-checked, one published policy per scope slot), and the versioned `appreciation_scale`/`appreciation_band` pair. Calculation-graph validity (acyclic, weights totaling 100%) is enforced by the pure domain at publish time.
+
+`0022_grade_submission.sql` adds the grade-submission lifecycle table (roadmap §11.7): `grade_submission` with a `DRAFT | SUBMITTED` status, composite tenant foreign keys to `class_subject`, `term`, `teacher`, `user`, and `grading_policy`, a soft-delete-aware class-subject+term uniqueness index, and a nullable `teacher_id` (SchoolMaster submissions may have no assigned teacher). Additive and safe for non-empty databases.
 
 `0021_assessment_results.sql` adds the Phase 5.1 assessment model (roadmap §11.0-§11.3): `assessment_instance` (one administered instance per class-subject + term + assessment-type definition, numbered within the type's occurrence window, bound to the resolved published policy, `OPEN | CLOSED` lifecycle with close metadata) and `student_assessment_result` (one row per student per instance with states `GRADED | MISSING | ABSENT | EXCUSED | NOT_APPLICABLE`; only `GRADED` carries a value - zero is a valid grade and never means missing - enforced by a state/value CHECK plus a physical 0..2000 hundredths bound). It also adds the `term_school_id_id_unique` composite index (required by the new tenant-scoped FK from `assessment_instance` to `term`) and registers the `GRADES` school module by rebuilding the `school_module_config` CHECK and backfilling an enabled `GRADES` row for every school that lacks one. Like 0017/0012/0004, it is a table-rebuild migration (SQLite cannot alter a CHECK constraint in place) and preserves all existing rows.
 

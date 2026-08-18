@@ -580,22 +580,22 @@ Do not freeze the grade schema until all of these are true:
 
 ### 11.4 Dynamic grade-entry grid
 
-- [ ] One editable column per actual assessment instance; read-only derived columns; final subject-result preview; keyboard-first; decimal comma/point normalization; autosave with honest persistence state; restart recovery; 60-student performance target.
-- [ ] Adding a fourth devoir adds the grade column without code/schema modification; never render the configured maximum number of columns up front.
+- [x] One editable column per actual assessment instance; read-only derived columns; final subject-result preview; keyboard-first; decimal comma/point normalization; autosave with honest persistence state; restart recovery; 60-student performance target.
+- [x] Adding a fourth devoir adds the grade column without code/schema modification; never render the configured maximum number of columns up front.
 
 ### 11.5 Shared calculation engine
 
-- [ ] Deterministic derived means, weighted final result, configured precision and rounding/truncation, range validation - pure shared domain functions used identically by UI preview and backend authoritative computation.
-- [ ] Shared fixtures produce identical results in domain/API/UI paths.
+- [x] Deterministic derived means, weighted final result, configured precision and rounding/truncation, range validation - pure shared domain functions used identically by UI preview and backend authoritative computation.
+- [x] Shared fixtures produce identical results in domain/API/UI paths.
 
 ### 11.6 Submission completeness engine
 
-- [ ] Policy-aware completeness: minimum assessment occurrences, required singles, per-student result completeness, valid states, successful derived calculations.
-- [ ] Machine-readable blocking reasons ("1 devoir sur un minimum de 2", "31 élèves sur 32 complets"), never a generic incomplete error.
+- [x] Policy-aware completeness: minimum assessment occurrences, required singles, per-student result completeness, valid states, successful derived calculations.
+- [x] Machine-readable blocking reasons ("1 devoir sur un minimum de 2", "31 élèves sur 32 complets"), never a generic incomplete error.
 
 ### 11.7 Teacher submission
 
-- [ ] `DRAFT -> SUBMITTED`: backend completeness re-check, transaction, audit, teacher editing locked, idempotent/retry-safe command semantics.
+- [x] `DRAFT -> SUBMITTED`: backend completeness re-check, transaction, audit, teacher editing locked, idempotent/retry-safe command semantics.
 
 ### 11.8 SchoolMaster validation dashboard
 
