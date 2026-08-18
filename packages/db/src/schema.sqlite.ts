@@ -20,6 +20,7 @@ import {
   type AuthUserRole,
   type ConfigLifecycleStatus,
   type DerivedOperation,
+  type GradeSubmissionStatus,
   type ImportKind,
   type PolicyScopeType,
   type RoundingMode,
@@ -1214,6 +1215,94 @@ export const studentAssessmentResult = sqliteTable(
       .onUpdate('cascade'),
     foreignKey({
       columns: [table.schoolId, table.enteredBy],
+      foreignColumns: [user.schoolId, user.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+  ]
+);
+
+/**
+ * Phase 5.7 - one teacher submission per term × class-subject (roadmap §11.7).
+ * The assigned teacher is snapshotted at creation so an assignment change
+ * never silently re-points an in-flight submission. Actor columns use
+ * composite tenant FKs so cross-school audit rows are impossible.
+ */
+export const gradeSubmission = sqliteTable(
+  'grade_submission',
+  {
+    id: uuidPrimaryKey(),
+    ...tenantColumns(),
+    termId: text('term_id').notNull(),
+    classSubjectId: text('class_subject_id').notNull(),
+    /** Assigned teacher at creation; null when none is assigned (SchoolMaster flow). */
+    teacherId: text('teacher_id'),
+    status: text('status').$type<GradeSubmissionStatus>().notNull().default('DRAFT'),
+    submittedAt: text('submitted_at'),
+    submittedBy: text('submitted_by'),
+    validatedAt: text('validated_at'),
+    validatedBy: text('validated_by'),
+    returnedAt: text('returned_at'),
+    returnedBy: text('returned_by'),
+    returnReason: text('return_reason'),
+    reopenedAt: text('reopened_at'),
+    reopenedBy: text('reopened_by'),
+    reopenReason: text('reopen_reason'),
+    ...recordLifecycleColumns(),
+  },
+  (table) => [
+    index('grade_submission_school_id_idx').on(table.schoolId),
+    index('grade_submission_term_id_idx').on(table.termId),
+    index('grade_submission_class_subject_id_idx').on(table.classSubjectId),
+    index('grade_submission_teacher_id_idx').on(table.teacherId),
+    // One submission per term per class-subject; a soft-deleted row frees the
+    // pair for re-creation.
+    uniqueIndex('grade_submission_school_term_class_subject_unique')
+      .on(table.schoolId, table.termId, table.classSubjectId)
+      .where(sql`${table.deletedAt} is null`),
+    uniqueIndex('grade_submission_school_id_id_unique').on(table.schoolId, table.id),
+    check(
+      'grade_submission_status_check',
+      sql`${table.status} in ('DRAFT', 'SUBMITTED', 'VALIDATED', 'RETURNED', 'REOPENED')`
+    ),
+    foreignKey({
+      columns: [table.schoolId, table.termId],
+      foreignColumns: [term.schoolId, term.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.classSubjectId],
+      foreignColumns: [classSubject.schoolId, classSubject.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.teacherId],
+      foreignColumns: [teacher.schoolId, teacher.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.submittedBy],
+      foreignColumns: [user.schoolId, user.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.validatedBy],
+      foreignColumns: [user.schoolId, user.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.returnedBy],
+      foreignColumns: [user.schoolId, user.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    foreignKey({
+      columns: [table.schoolId, table.reopenedBy],
       foreignColumns: [user.schoolId, user.id],
     })
       .onDelete('restrict')

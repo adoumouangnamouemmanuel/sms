@@ -146,6 +146,27 @@ export class ClassSubjectRepository extends TenantScopedRepository {
       .returning(classSubjectColumns)
       .get();
   }
+
+  /**
+   * Restore an archived assignment and apply new fields in a single update.
+   * Used when a SchoolMaster re-affects a subject that was previously removed:
+   * the unique (classroom, subject) index forbids a second row, so the
+   * archived row is revived with the new coefficient/teacher instead.
+   */
+  restore(id: string, input: UpdateClassSubjectInput, updatedAt: string) {
+    return this.db
+      .update(classSubject)
+      .set({
+        ...pickDefinedClassSubjectFields(input),
+        isActive: true,
+        deletedAt: null,
+        updatedAt,
+        recordVersion: sql`${classSubject.recordVersion} + 1`,
+      })
+      .where(and(eq(classSubject.id, id), eq(classSubject.schoolId, this.schoolId)))
+      .returning(classSubjectColumns)
+      .get();
+  }
 }
 
 export function createClassSubjectRepository(db: RepositoryExecutor, tenant: TenantContext) {

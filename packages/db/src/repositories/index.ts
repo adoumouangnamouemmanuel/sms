@@ -8,6 +8,7 @@ export * from './class-level.repository.js';
 export * from './class-subject.repository.js';
 export * from './classroom.repository.js';
 export * from './configuration.repository.js';
+export * from './grade-submission.repository.js';
 export * from './grading-policy.repository.js';
 export * from './guardian.repository.js';
 export * from './import-batch.repository.js';

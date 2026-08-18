@@ -115,6 +115,69 @@ export const saveAssessmentResultsResponseSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// Grade submission (roadmap §11.7) - DRAFT -> SUBMITTED with backend locks
+// ---------------------------------------------------------------------------
+
+/** Lifecycle of one teacher submission for a term + class-subject. */
+export const GRADE_SUBMISSION_STATUSES = [
+  'DRAFT',
+  'SUBMITTED',
+  'VALIDATED',
+  'RETURNED',
+  'REOPENED',
+] as const;
+export type GradeSubmissionStatus = (typeof GRADE_SUBMISSION_STATUSES)[number];
+
+export const getOrCreateSubmissionRequestSchema = z.object({
+  classSubjectId: z.uuid(),
+  termId: z.uuid(),
+});
+
+export const submissionViewSchema = z.object({
+  id: z.uuid(),
+  schoolId: z.uuid(),
+  termId: z.uuid(),
+  classSubjectId: z.uuid(),
+  /** The assigned teacher, snapshotted at creation (never re-pointed); null when none. */
+  teacherId: z.uuid().nullable(),
+  status: z.enum(GRADE_SUBMISSION_STATUSES),
+  submittedAt: z.string().nullable(),
+  submittedBy: z.uuid().nullable(),
+  validatedAt: z.string().nullable(),
+  validatedBy: z.uuid().nullable(),
+  returnedAt: z.string().nullable(),
+  returnedBy: z.uuid().nullable(),
+  returnReason: z.string().nullable(),
+  reopenedAt: z.string().nullable(),
+  reopenedBy: z.uuid().nullable(),
+  reopenReason: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  recordVersion: z.number().int().min(0),
+});
+
+export const getOrCreateSubmissionResponseSchema = z.object({
+  submission: submissionViewSchema,
+});
+
+export const submitSubmissionResponseSchema = z.object({
+  submission: submissionViewSchema,
+});
+
+export const submissionQuerySchema = z.object({
+  classSubjectId: z.uuid(),
+  termId: z.uuid(),
+});
+
+export const getSubmissionResponseSchema = z.object({
+  submission: submissionViewSchema.nullable(),
+});
+
+export type GradeSubmissionStatusType = GradeSubmissionStatus;
+export type SubmissionView = z.infer<typeof submissionViewSchema>;
+export type GetOrCreateSubmissionRequest = z.infer<typeof getOrCreateSubmissionRequestSchema>;
+
+// ---------------------------------------------------------------------------
 // Grade context (roadmap §11.1) - the Phase 4 gate 10.6 bridge
 // ---------------------------------------------------------------------------
 
@@ -175,11 +238,43 @@ export const gradeContextResponseSchema = z.object({
     decimalPrecision: z.number().int(),
     roundingMode: z.enum(['HALF_UP', 'TRUNCATE']),
     matchedScope: z.enum(['SCHOOL_DEFAULT', 'LEVEL', 'LEVEL_SUBJECT']),
+    /**
+     * Derived-result definitions and the subject-result inputs: the grid's
+     * read-only preview columns are computed in the UI with the SAME domain
+     * engine as the backend (roadmap §11.5) - never re-implemented.
+     */
+    derivedResults: z.array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        shortName: z.string().min(1),
+        operation: z.enum(['MEAN']),
+        sourceDefinitionIds: z.array(z.string().min(1)).min(1),
+        precision: z.number().int(),
+        roundingMode: z.enum(['HALF_UP', 'TRUNCATE']),
+      })
+    ),
+    subjectResult: z.object({
+      name: z.string().min(1),
+      shortName: z.string().min(1),
+      precision: z.number().int(),
+      roundingMode: z.enum(['HALF_UP', 'TRUNCATE']),
+      inputs: z
+        .array(
+          z.object({
+            sourceDefinitionId: z.string().min(1),
+            weight: z.number().int().min(1),
+          })
+        )
+        .min(1),
+    }),
   }),
   assessmentTypes: z.array(gradeContextAssessmentTypeSchema),
   roster: z.array(gradeContextRosterRowSchema),
   /** True when the scope resolves to a published policy; false otherwise. */
   configured: z.boolean(),
+  /** The submission lock for this term × class-subject, when one exists. */
+  submission: submissionViewSchema.nullable(),
 });
 
 export type GradeContextQuery = z.infer<typeof gradeContextQuerySchema>;
