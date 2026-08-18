@@ -1,8 +1,14 @@
-import { APP_NAME, type PublicAuthUser, type SchoolModuleName } from '@edutrack/shared';
+import {
+  APP_NAME,
+  type Permission,
+  type PublicAuthUser,
+  type SchoolModuleName,
+} from '@edutrack/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopDeploymentStatus } from '../../lib/desktopStatus';
 import { clearAccessToken, useLogoutAction, type LogoutClient } from '../auth';
+import { usePermissions } from '../access';
 import type { SetupStateResponse } from '@edutrack/shared';
 import { lazy, Suspense } from 'react';
 
@@ -281,6 +287,16 @@ const MODULE_NAV_CONFIG: Partial<Record<SchoolModuleName, Omit<NavItem, 'moduleN
   GRADES: { labelKey: 'setup.modules.GRADES', icon: <GradesIcon /> },
 };
 
+/** Maps each nav module to the minimum permission required to see it. */
+const MODULE_REQUIRED_PERMISSION: Partial<Record<SchoolModuleName, Permission>> = {
+  STUDENTS: 'students.read',
+  TEACHERS: 'teachers.read',
+  CLASSES: 'classes.classrooms.read',
+  CONFIGURATION: 'setup.write',
+  GRADES: 'grades.entry',
+  SCHOOL_SETUP: 'setup.write',
+};
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -327,6 +343,11 @@ export function MainAppShell({
     clearAccessToken();
     onLoggedOut();
   };
+
+  const { can, isLoading: permissionsLoading } = usePermissions({
+    apiBaseUrl,
+    ...(capabilityToken ? { capabilityToken } : {}),
+  });
 
   const enabledModuleNames = setupState.enabledModules.map((m) => m.moduleName);
   const currentTerm = setupState.terms.find((term) => term.isCurrent);
@@ -430,10 +451,13 @@ export function MainAppShell({
 
             {(Object.keys(MODULE_NAV_CONFIG) as SchoolModuleName[])
               .filter((moduleName) => enabledModuleNames.includes(moduleName))
-              // The setup wizard is SchoolMaster-only: teachers never see it
-              // in the nav (they cannot configure the school).
+              // Filter by permissions: each module requires a specific permission.
+              // Until permissions load, show nothing (deny by default).
               .filter(
-                (moduleName) => moduleName !== 'SCHOOL_SETUP' || user.role === 'SCHOOL_MASTER'
+                (moduleName) =>
+                  !permissionsLoading &&
+                  (MODULE_REQUIRED_PERMISSION[moduleName] == null ||
+                    can(MODULE_REQUIRED_PERMISSION[moduleName]))
               )
               .map((moduleName) => {
                 const config = MODULE_NAV_CONFIG[moduleName];
