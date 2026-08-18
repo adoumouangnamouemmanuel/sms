@@ -15,6 +15,7 @@ import type {
   GradeContextResponse,
   GradingPolicyDetailResponse,
   StudentAssessmentResultView,
+  SubmissionView,
 } from '@edutrack/shared';
 import { buildServer } from '../server.js';
 import { hashPassword } from '../modules/auth/index.js';
@@ -415,6 +416,125 @@ describe('grades routes (Phase 5.1)', () => {
   });
 
   // -------------------------------------------------------------------------
+  // Submissions (roadmap §11.7)
+  // -------------------------------------------------------------------------
+
+  it('creates a DRAFT submission idempotently for a term × class-subject', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    await publishSchoolDefaultPolicy(accessToken);
+
+    const first = await server.inject({
+      method: 'POST',
+      url: '/grades/submissions',
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { classSubjectId: classSubjectMath, termId: termOneId },
+    });
+    expect(first.statusCode).toBe(200);
+    const submission = (readJson(first) as ApiSuccess<{ submission: SubmissionView }>).data
+      .submission;
+    expect(submission.status).toBe('DRAFT');
+    expect(submission.teacherId).toBeNull();
+    expect(findLatestAuditAction()).toBe('GRADE_SUBMISSION_CREATE');
+
+    // The grade context exposes the lock for the grid in a single fetch.
+    const context = await server.inject({
+      method: 'GET',
+      url: `/grades/context?classroomId=${classroomSixA}&subjectId=${subjectMathId}&termId=${termOneId}`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect((readJson(context) as ApiSuccess<GradeContextResponse>).data.submission?.id).toBe(
+      submission.id
+    );
+
+    // Retry-safe: the same pair returns the same submission, no duplicate row.
+    const second = await server.inject({
+      method: 'POST',
+      url: '/grades/submissions',
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { classSubjectId: classSubjectMath, termId: termOneId },
+    });
+    expect(second.statusCode).toBe(200);
+    expect(
+      (readJson(second) as ApiSuccess<{ submission: SubmissionView }>).data.submission.id
+    ).toBe(submission.id);
+  });
+
+  it('blocks submission with counted, non-generic reasons when incomplete', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    await publishSchoolDefaultPolicy(accessToken);
+    const submission = await createSubmission(accessToken);
+
+    const response = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/submit`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+
+    expect(response.statusCode).toBe(422);
+    const body = readJson(response) as ApiFailure;
+    expect(body.error.code).toBe('SUBMISSION_INCOMPLETE');
+    // Counted, machine-readable reasons - never a generic incomplete error.
+    expect(body.error.message).toContain('0 Dev. sur un minimum de 2.');
+    expect(body.error.message).toContain('La Comp. (obligatoire)');
+  });
+
+  it('submits only when every cell is filled, then locks the results', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    const { devoirTypeId, compositionTypeId } = await publishSchoolDefaultPolicy(accessToken);
+    const submission = await createSubmission(accessToken);
+
+    const devoir1 = await createInstance(accessToken, devoirTypeId);
+    const devoir2 = await createInstance(accessToken, devoirTypeId);
+    const composition = await createInstance(accessToken, compositionTypeId);
+
+    for (const instance of [devoir1, devoir2, composition]) {
+      await saveResults(accessToken, instance.id, [
+        { studentId: studentOneId, state: 'GRADED', resultHundredths: 1200 },
+        { studentId: studentTwoId, state: 'GRADED', resultHundredths: 1400 },
+        { studentId: studentThreeId, state: 'GRADED', resultHundredths: 900 },
+      ]);
+    }
+
+    const submitted = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/submit`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(submitted.statusCode).toBe(200);
+    expect(
+      (readJson(submitted) as ApiSuccess<{ submission: SubmissionView }>).data.submission
+    ).toMatchObject({
+      id: submission.id,
+      status: 'SUBMITTED',
+      submittedBy: schoolMasterId,
+    });
+    expect(findLatestAuditAction()).toBe('GRADE_SUBMISSION_SUBMIT');
+
+    // Retry-safe: submitting again returns the current state untouched.
+    const resubmit = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/submit`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(resubmit.statusCode).toBe(200);
+    expect(
+      (readJson(resubmit) as ApiSuccess<{ submission: SubmissionView }>).data.submission.status
+    ).toBe('SUBMITTED');
+
+    // Teacher editing is locked once submitted: results reject with 409.
+    const lockedSave = await server.inject({
+      method: 'PUT',
+      url: `/assessment-instances/${devoir1.id}/results`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        results: [{ studentId: studentOneId, state: 'GRADED', resultHundredths: 1500 }],
+      },
+    });
+    expect(lockedSave.statusCode).toBe(409);
+    expect((readJson(lockedSave) as ApiFailure).error.code).toBe('SUBMISSION_LOCKED');
+  });
+
+  // -------------------------------------------------------------------------
   // Helpers
   // -------------------------------------------------------------------------
 
@@ -492,6 +612,17 @@ describe('grades routes (Phase 5.1)', () => {
       headers: { authorization: `Bearer ${accessToken}` },
     });
     expect(publish.statusCode).toBe(200);
+  }
+
+  async function createSubmission(accessToken: string): Promise<SubmissionView> {
+    const response = await server.inject({
+      method: 'POST',
+      url: '/grades/submissions',
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { classSubjectId: classSubjectMath, termId: termOneId },
+    });
+    expect(response.statusCode).toBe(200);
+    return (readJson(response) as ApiSuccess<{ submission: SubmissionView }>).data.submission;
   }
 
   async function createInstance(

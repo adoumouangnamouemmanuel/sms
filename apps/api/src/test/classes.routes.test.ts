@@ -43,6 +43,7 @@ const studentOneId = '00000000-0000-4000-8000-00000000a201';
 const studentTwoId = '00000000-0000-4000-8000-00000000a202';
 const studentThreeId = '00000000-0000-4000-8000-00000000a203';
 const teacherOneId = '00000000-0000-4000-8000-00000000a301';
+const teacherTwoId = '00000000-0000-4000-8000-00000000a302';
 const classroomSixA = '00000000-0000-4000-8000-00000000a401';
 const classroomThreeA = '00000000-0000-4000-8000-00000000a402';
 const subjectMathId = '00000000-0000-4000-8000-00000000a501';
@@ -422,6 +423,83 @@ describe('classes routes', () => {
     });
     expect(unknownTeacher.statusCode).toBe(404);
     expect((readJson(unknownTeacher) as ApiFailure).error.code).toBe('TEACHER_NOT_FOUND');
+  });
+
+  it('restores a removed class-subject when re-assigning with another teacher', async () => {
+    seedClassroomRow();
+    seedSubjectRow();
+    const accessToken = await loginAndReadAccessToken('directeur');
+
+    const created = (
+      readJson(
+        await server.inject({
+          method: 'POST',
+          url: '/class-subjects',
+          headers: { authorization: `Bearer ${accessToken}` },
+          payload: {
+            classroomId: classroomSixA,
+            subjectId: subjectMathId,
+            coefficient: 2,
+            isRequired: true,
+            teacherId: teacherOneId,
+          },
+        })
+      ) as ApiSuccess<ClassSubjectView>
+    ).data;
+
+    // Remove the assignment (soft archive), with an audited reason.
+    const removed = await server.inject({
+      method: 'DELETE',
+      url: `/class-subjects/${created.classSubject.id}`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { reason: 'Erreur d affectation' },
+    });
+    expect(removed.statusCode).toBe(200);
+    expect(findLatestAuditAction()).toBe('CLASS_SUBJECT_REMOVE');
+    const removeAudit = sqlite
+      .prepare(
+        `
+          SELECT metadata_json
+          FROM audit_log
+          WHERE school_id = ? AND action = 'CLASS_SUBJECT_REMOVE'
+          ORDER BY rowid DESC
+          LIMIT 1
+        `
+      )
+      .get(firstSchoolId) as { metadata_json: string } | undefined;
+    expect(removeAudit?.metadata_json).toContain('Erreur d affectation');
+
+    // Re-assign the same subject with another teacher: the archived row is
+    // restored instead of a duplicate pair, so the request must succeed.
+    const reassigned = await server.inject({
+      method: 'POST',
+      url: '/class-subjects',
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        classroomId: classroomSixA,
+        subjectId: subjectMathId,
+        coefficient: 3,
+        isRequired: false,
+        teacherId: teacherTwoId,
+      },
+    });
+    expect(reassigned.statusCode).toBe(200);
+    expect((readJson(reassigned) as ApiSuccess<ClassSubjectView>).data.classSubject).toMatchObject({
+      id: created.classSubject.id,
+      isActive: true,
+      coefficient: 3,
+      isRequired: false,
+      teacherId: teacherTwoId,
+    });
+    expect(findLatestAuditAction()).toBe('CLASS_SUBJECT_ASSIGN');
+
+    // Exactly one active assignment remains for the pair.
+    const list = await server.inject({
+      method: 'GET',
+      url: `/class-subjects?classroomId=${classroomSixA}`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect((readJson(list) as { success: boolean; data: ClassSubjectView[] }).data).toHaveLength(1);
   });
 
   it('lists class-subjects with names and updates coefficient', async () => {
@@ -1020,6 +1098,15 @@ function seedClassesFixture(sqlite: Database.Database) {
       `
     )
     .run(teacherOneId, firstSchoolId, 'NDS-DEMO-2026-T00001', 'Jean', 'Nguet');
+
+  sqlite
+    .prepare(
+      `
+        INSERT INTO teacher (id, school_id, code, first_name, last_name)
+        VALUES (?, ?, ?, ?, ?)
+      `
+    )
+    .run(teacherTwoId, firstSchoolId, 'NDS-DEMO-2026-T00002', 'Claire', 'Mbai');
 }
 
 function readJson(response: { body: string }) {
