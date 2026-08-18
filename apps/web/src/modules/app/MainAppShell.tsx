@@ -27,6 +27,9 @@ const TeachersModule = lazy(() =>
 const ConfigurationModule = lazy(() =>
   import('../configuration/ConfigurationModule').then((m) => ({ default: m.ConfigurationModule }))
 );
+const GradesModule = lazy(() =>
+  import('../grades/GradesModule').then((m) => ({ default: m.GradesModule }))
+);
 
 // ---------------------------------------------------------------------------
 // Types
@@ -154,6 +157,26 @@ function ClassesIcon() {
   );
 }
 
+/** Clipboard icon for the grade-entry module (roadmap §11.4). */
+function GradesIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-5 w-5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <rect height="18" rx="2" width="16" x="4" y="3" />
+      <path d="M9 3v4h6V3" />
+      <path d="m9.5 12.5 2 2 3.5-3.5" />
+    </svg>
+  );
+}
+
 /** Sliders icon for the permanent Configuration area (roadmap §9.1). */
 function SlidersIcon() {
   return (
@@ -254,6 +277,8 @@ const MODULE_NAV_CONFIG: Partial<Record<SchoolModuleName, Omit<NavItem, 'moduleN
   CLASSES: { labelKey: 'setup.modules.CLASSES', icon: <ClassesIcon /> },
   // Permanent Configuration area (roadmap §9.1): readiness + every section.
   CONFIGURATION: { labelKey: 'setup.modules.CONFIGURATION', icon: <SlidersIcon /> },
+  // Grade entry (roadmap §11.4): dynamic grid per class-subject × term.
+  GRADES: { labelKey: 'setup.modules.GRADES', icon: <GradesIcon /> },
 };
 
 // ---------------------------------------------------------------------------
@@ -405,6 +430,11 @@ export function MainAppShell({
 
             {(Object.keys(MODULE_NAV_CONFIG) as SchoolModuleName[])
               .filter((moduleName) => enabledModuleNames.includes(moduleName))
+              // The setup wizard is SchoolMaster-only: teachers never see it
+              // in the nav (they cannot configure the school).
+              .filter(
+                (moduleName) => moduleName !== 'SCHOOL_SETUP' || user.role === 'SCHOOL_MASTER'
+              )
               .map((moduleName) => {
                 const config = MODULE_NAV_CONFIG[moduleName];
                 if (!config) return null;
@@ -570,6 +600,14 @@ export function MainAppShell({
                 onSessionExpired={handleSessionExpired}
                 {...(onSetupStateChange ? { onSetupStateChange } : {})}
                 setupState={setupState}
+              />
+            ) : activeModule === 'GRADES' ? (
+              <GradesModule
+                apiBaseUrl={apiBaseUrl}
+                {...(capabilityToken ? { capabilityToken } : {})}
+                onSessionExpired={handleSessionExpired}
+                setupState={setupState}
+                user={user}
               />
             ) : activeModule === 'STUDENTS' ? (
               <StudentsModule
@@ -893,27 +931,6 @@ function ComingSoonNavButton({
  * Remove an entry here when the matching module ships.
  */
 const COMING_SOON_NAV_ITEMS: { label: string; icon: React.ReactNode }[] = [
-  {
-    label: 'Notes & bulletins',
-    icon: (
-      <svg
-        aria-hidden="true"
-        className="h-5 w-5 shrink-0"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        viewBox="0 0 24 24"
-      >
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-        <line x1="16" x2="8" y1="13" y2="13" />
-        <line x1="16" x2="8" y1="17" y2="17" />
-        <polyline points="10 9 9 9 8 9" />
-      </svg>
-    ),
-  },
   {
     label: 'Finances',
     icon: (
