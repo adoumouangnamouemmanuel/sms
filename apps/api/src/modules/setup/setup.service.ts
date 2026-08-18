@@ -299,7 +299,10 @@ export class SetupService {
       termSystem: inferTermSystem(terms),
       terms,
       classLevels: createClassLevelRepository(executor, tenant).listActive(),
-      enabledModules: createSchoolModuleConfigRepository(executor, tenant).listEnabled(),
+      enabledModules: createSchoolModuleConfigRepository(
+        executor,
+        tenant
+      ).ensureImplementedModulesEnabled(new Date().toISOString()),
       nextStep: resolveNextStep(school.setupStatus),
     };
   }
