@@ -221,10 +221,13 @@ export async function exportClassRegister(
 
 export async function listClassSubjects(
   apiBaseUrl: string,
-  classroomId: string,
+  params: { classroomId?: string; teacherId?: string },
   options: ClassesRequestOptions = {}
 ) {
-  return requestJson<ClassSubjectView[]>(apiBaseUrl, `/class-subjects?classroomId=${classroomId}`, {
+  const searchParams = new URLSearchParams();
+  if (params.classroomId) searchParams.set('classroomId', params.classroomId);
+  if (params.teacherId) searchParams.set('teacherId', params.teacherId);
+  return requestJson<ClassSubjectView[]>(apiBaseUrl, `/class-subjects?${searchParams.toString()}`, {
     method: 'GET',
     options,
   });
@@ -258,10 +261,12 @@ export async function updateClassSubject(
 export async function removeClassSubject(
   apiBaseUrl: string,
   classSubjectId: string,
+  input: { reason?: string } = {},
   options: ClassesRequestOptions = {}
 ) {
   return requestJson<ClassSubjectView>(apiBaseUrl, `/class-subjects/${classSubjectId}`, {
     method: 'DELETE',
+    body: input.reason ? { reason: input.reason } : undefined,
     options,
   });
 }
