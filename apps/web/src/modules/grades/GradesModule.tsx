@@ -80,12 +80,8 @@ export function GradesModule({
     setLoading(true);
     setErrorKey(null);
     try {
-      // Fetch the teacher's assigned class-subjects (teacherId = user.id).
-      const assigned = await listClassSubjects(
-        apiBaseUrl,
-        { teacherId: user.id },
-        requestOptions()
-      );
+      // Fetch the teacher's assigned class-subjects (userId resolves to teacher.id server-side).
+      const assigned = await listClassSubjects(apiBaseUrl, { userId: user.id }, requestOptions());
       setTeacherClassSubjects(assigned);
 
       // Derive the unique classroom ids from the teacher's assignments.
