@@ -23,6 +23,8 @@ export interface UseDashboardStateOptions {
   capabilityToken?: string;
   academicYearId?: string | undefined;
   client?: DashboardClient;
+  /** Skip all API fetches (e.g. for teachers who don't need admin KPIs). */
+  skip?: boolean;
 }
 
 export interface DashboardState {
@@ -41,6 +43,7 @@ export function useDashboardState({
   capabilityToken,
   academicYearId,
   client,
+  skip,
 }: UseDashboardStateOptions): DashboardState {
   const [counts, setCounts] = useState<DashboardCounts | null>(null);
   const [classDistribution, setClassDistribution] = useState<ClassDistributionItem[]>([]);
@@ -50,6 +53,9 @@ export function useDashboardState({
   const [isSessionExpired, setIsSessionExpired] = useState(false);
 
   const load = useCallback(async () => {
+    if (skip) {
+      return;
+    }
     if (!apiBaseUrl && !client) {
       return;
     }
@@ -103,7 +109,7 @@ export function useDashboardState({
     } finally {
       setIsLoading(false);
     }
-  }, [apiBaseUrl, capabilityToken, academicYearId, client]);
+  }, [apiBaseUrl, capabilityToken, academicYearId, client, skip]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {

@@ -34,6 +34,7 @@ export function DashboardModule({
     ...(capabilityToken ? { capabilityToken } : {}),
     ...(client ? { client } : {}),
     academicYearId: setupState.academicYear?.id ?? undefined,
+    skip: user.role === 'TEACHER',
   });
 
   useEffect(() => {
