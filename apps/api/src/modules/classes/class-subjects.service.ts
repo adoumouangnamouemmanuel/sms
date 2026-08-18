@@ -48,11 +48,21 @@ export class ClassSubjectsService {
   }
 
   list(actor: AuthenticatedUser, query: ClassSubjectListQuery): ClassSubjectView[] {
-    this.assertSchoolMaster(actor);
+    // SchoolMaster sees all class-subjects; teachers see only their assigned ones
+    // (scoped by teacherId filter — the grade-entry grid passes the teacher's own id).
+    // Teachers see only their assigned class-subjects; SchoolMaster sees all.
+    if (actor.role === 'TEACHER') {
+      if (!query.teacherId) {
+        return [];
+      }
+    } else {
+      this.assertSchoolMaster(actor);
+    }
     const tenant = createTenantContext(actor.schoolId);
     const repository = createClassSubjectRepository(this.db, tenant);
-    const listOptions = {
-      classroomId: query.classroomId,
+    const listOptions: Parameters<typeof repository.list>[0] = {
+      ...(query.classroomId !== undefined ? { classroomId: query.classroomId } : {}),
+      ...(query.teacherId !== undefined ? { teacherId: query.teacherId } : {}),
       ...(query.status !== undefined ? { status: query.status } : {}),
       limit: 200,
     };
@@ -89,29 +99,47 @@ export class ClassSubjectsService {
       }
 
       const repository = createClassSubjectRepository(transaction, tenant);
+      const existing = repository.findByClassroomSubject(input.classroomId, input.subjectId);
 
-      if (repository.findByClassroomSubject(input.classroomId, input.subjectId)) {
+      if (existing?.isActive) {
         throw classSubjectPairAlreadyExists();
       }
 
       let classSubject;
+      let restored = false;
 
-      try {
-        classSubject = repository.create({
-          classroomId: input.classroomId,
-          subjectId: input.subjectId,
-          coefficient: input.coefficient,
-          isRequired: input.isRequired,
-          teacherId: input.teacherId ?? null,
-        });
-      } catch (error) {
-        // A concurrent assign can race the pre-check above: map the unique
-        // violation to the stable domain error instead of a raw 500.
-        if (isUniqueConstraintViolation(error)) {
-          throw classSubjectPairAlreadyExists();
+      if (existing) {
+        // The pair was removed earlier (soft archive). The unique
+        // (classroom, subject) index forbids a second row, so revive the
+        // archived row with the new coefficient/teacher instead of failing.
+        classSubject = repository.restore(
+          existing.id,
+          {
+            coefficient: input.coefficient,
+            isRequired: input.isRequired,
+            teacherId: input.teacherId ?? null,
+          },
+          this.now().toISOString()
+        );
+        restored = true;
+      } else {
+        try {
+          classSubject = repository.create({
+            classroomId: input.classroomId,
+            subjectId: input.subjectId,
+            coefficient: input.coefficient,
+            isRequired: input.isRequired,
+            teacherId: input.teacherId ?? null,
+          });
+        } catch (error) {
+          // A concurrent assign can race the pre-check above: map the unique
+          // violation to the stable domain error instead of a raw 500.
+          if (isUniqueConstraintViolation(error)) {
+            throw classSubjectPairAlreadyExists();
+          }
+
+          throw error;
         }
-
-        throw error;
       }
 
       createAuditLogRepository(transaction, tenant).createEvent({
@@ -125,6 +153,7 @@ export class ClassSubjectsService {
           subjectId: input.subjectId,
           coefficient: input.coefficient,
           isRequired: input.isRequired,
+          restored,
         },
       });
 
@@ -199,6 +228,7 @@ export class ClassSubjectsService {
   remove(
     actor: AuthenticatedUser,
     classSubjectId: string,
+    reason: string | undefined,
     requestContext: RequestAuditContext = {}
   ): ClassSubjectView {
     this.assertSchoolMaster(actor);
@@ -219,7 +249,11 @@ export class ClassSubjectsService {
         targetType: 'class_subject',
         targetId: classSubjectId,
         correlationId: requestContext.correlationId ?? null,
-        metadata: { classroomId: archived.classroomId, subjectId: archived.subjectId },
+        metadata: {
+          classroomId: archived.classroomId,
+          subjectId: archived.subjectId,
+          ...(reason ? { reason } : {}),
+        },
       });
 
       const view = this.toView(
