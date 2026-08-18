@@ -35,6 +35,11 @@ pub struct DesktopDeploymentStatus {
 
 struct DeploymentState {
     child: Mutex<Option<Child>>,
+    /// Windows Job Object with KILL_ON_JOB_CLOSE: the OS terminates the
+    /// sidecar (and any descendant) whenever the app process exits, even on
+    /// a hard kill that skips `ExitRequested`. Prevents orphaned sidecars
+    /// from surviving to lock the build output on the next `tauri dev`.
+    sidecar_job: Mutex<Option<SidecarJob>>,
     status: Mutex<DesktopDeploymentStatus>,
     token: String,
 }
@@ -99,6 +104,7 @@ impl DeploymentState {
 
         Ok(Self {
             child: Mutex::new(None),
+            sidecar_job: Mutex::new(None),
             status: Mutex::new(DesktopDeploymentStatus {
                 runtime: "tauri",
                 sidecar_status: "starting".to_string(),
@@ -154,6 +160,17 @@ fn start_sidecar(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error
             ),
         )
     })?;
+
+    // Windows: assign the sidecar to a kill-on-close job object so a hard
+    // kill of the app (terminal close, crash, taskkill) cannot orphan it.
+    // Failure to install the job is non-fatal - `stop_sidecar` still covers
+    // the normal exit path.
+    #[cfg(windows)]
+    if let Some(job) = SidecarJob::new() {
+        if job.assign(&child) {
+            *state.sidecar_job.lock().expect("sidecar job lock poisoned") = Some(job);
+        }
+    }
 
     let stdout = child
         .stdout
@@ -472,6 +489,67 @@ fn update_status(app: &tauri::AppHandle, next_status: DesktopDeploymentStatus) {
         .status
         .lock()
         .expect("deployment status lock poisoned") = next_status;
+}
+
+/// A Windows Job Object that terminates every assigned process when its
+/// handle is closed (i.e. when this value is dropped at app exit). This is the
+/// durable fix for orphaned sidecars: the OS enforces it regardless of how
+/// the app dies, so a stale `edutrack-api-sidecar.exe` can never hold the
+/// `target/debug` copy open and break the next `tauri dev` build.
+#[cfg(windows)]
+struct SidecarJob {
+    _handle: std::os::windows::io::OwnedHandle,
+}
+
+#[cfg(windows)]
+impl SidecarJob {
+    fn new() -> Option<Self> {
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows_sys::Win32::System::JobObjects::{
+            CreateJobObjectW, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JobObjectExtendedLimitInformation,
+        };
+
+        unsafe {
+            let handle: HANDLE = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if handle.is_null() {
+                return None;
+            }
+
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let configured = SetInformationJobObject(
+                handle,
+                JobObjectExtendedLimitInformation,
+                &info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION as *const std::ffi::c_void,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            if configured == 0 {
+                let _ = CloseHandle(handle);
+                return None;
+            }
+
+            Some(Self {
+                _handle: std::os::windows::io::OwnedHandle::from_raw_handle(
+                    handle as *mut std::ffi::c_void,
+                ),
+            })
+        }
+    }
+
+    fn assign(&self, child: &Child) -> bool {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::HANDLE;
+        use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
+
+        unsafe {
+            AssignProcessToJobObject(
+                self._handle.as_raw_handle() as HANDLE,
+                child.as_raw_handle() as HANDLE,
+            ) != 0
+        }
+    }
 }
 
 fn generate_capability_token() -> Result<String, String> {
