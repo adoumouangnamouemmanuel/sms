@@ -350,6 +350,7 @@ export const fr = {
         ACADEMIC_STRUCTURE: 'Structure académique',
         CLASSES: 'Classes & programmes',
         CONFIGURATION: 'Configuration',
+        GRADES: 'Notes',
         SCHOOL_SETUP: 'Établissement',
         STUDENTS: 'Élèves',
         TEACHERS: 'Professeurs',
@@ -831,6 +832,23 @@ export const fr = {
       },
       subtitle: 'Vue d’ensemble de {{school}}',
     },
+    teacherDashboard: {
+      greeting: 'Bonjour, {{name}}',
+      subtitle: 'Vous avez {{count}} matière(s) assignée(s) cette année scolaire.',
+      actions: {
+        enterGrades: 'Saisir les notes',
+      },
+      kpis: {
+        assignedClasses: 'Classes assignées',
+        assignedSubjects: 'Matières assignées',
+        currentTerm: 'Période en cours',
+      },
+      assignedClasses: {
+        title: 'Mes classes et matières',
+        subjectsCount: 'matière(s)',
+        enterGrades: 'Saisir les notes',
+      },
+    },
     settings: {
       emptyValue: 'Non renseigné',
       hero: {
@@ -990,6 +1008,9 @@ export const fr = {
         optional: 'Optionnelle',
         preview: 'Aperçu',
         remove: 'Retirer',
+        removeBody:
+          'Retirer « {{subject}} » du programme de {{classroom}} ? L’affectation reste dans l’historique et vous pourrez la rétablir à tout moment.',
+        removeTitle: 'Retirer la matière ?',
         required: 'Obligatoire',
         requiredLabel: 'Matière obligatoire',
         skippedCount: '{{count}} déjà affectée(s)',
@@ -1209,6 +1230,82 @@ export const fr = {
           orderInvalid: 'Renseignez un ordre d’affichage valide (nombre > 0).',
         },
       },
+    },
+    grades: {
+      empty: 'Choisissez une classe et une matière pour commencer la saisie.',
+      entry: {
+        addInstance: 'Ajouter {{label}}',
+        closed: 'Clôturé',
+        coefficient: 'Coefficient : {{coefficient}}',
+        empty: 'Aucun élève inscrit dans cette classe.',
+        idle: 'Aucune modification',
+        saveError: "Échec de l'enregistrement",
+        saved: 'Enregistré',
+        saving: 'Enregistrement…',
+        scale: 'Barème /{{scale}}',
+        state: 'État',
+        studentCode: 'Code',
+        studentName: 'Nom complet',
+        subjectResult: 'Résultat matière',
+        submit: 'Soumettre pour validation',
+        submitting: 'Soumission…',
+      },
+      errors: {
+        assessmentTypeNotFound: 'Type d’évaluation introuvable.',
+        closeReasonRequired:
+          'Un motif est requis pour clôturer une évaluation contenant des notes.',
+        forbidden: 'Votre rôle ne permet pas de saisir des notes.',
+        generic: 'Une erreur est survenue. Réessayez.',
+        instanceAlreadyClosed: 'Cette évaluation est déjà clôturée.',
+        instanceMaximumReached: 'Le nombre maximal d’évaluations de ce type est atteint.',
+        instanceNotFound: 'Évaluation introuvable.',
+        instanceSingleExists: 'Ce type d’évaluation n’accepte qu’une seule instance.',
+        localService: 'Le service local est indisponible. Réessayez.',
+        policyNotResolved:
+          'Aucune politique de notation publiée ne couvre cette classe. Configurez la politique par défaut de l’école pour débloquer la saisie.',
+        resultStaleVersion:
+          'Les notes ont été modifiées par un autre utilisateur. Rechargez avant de réenregistrer.',
+        resultStateValueMismatch:
+          'Une note doit avoir une valeur (0 est une note valide) ; un état autre que Noté n’en porte pas.',
+        sessionExpired: 'La session locale est expirée. Reconnectez-vous.',
+        studentNotEnrolled: 'Un élève de la liste n’est pas inscrit dans cette classe.',
+        submissionIncomplete: 'La soumission est incomplète.',
+        submissionLocked:
+          'La soumission est verrouillée : les notes ont déjà été soumises pour validation.',
+        submissionNotEditable: 'Cette soumission ne peut plus être modifiée dans son état actuel.',
+        validation: 'Vérifiez les informations avant de continuer.',
+      },
+      loading: 'Chargement des notes…',
+      moduleEyebrow: 'Saisie des notes',
+      moduleHint:
+        'Une colonne par évaluation saisie. Les colonnes calculées sont un aperçu du même moteur que celui du bulletin officiel.',
+      picker: {
+        chooseClassroom: 'Choisir une classe…',
+        chooseSubject: 'Choisir une matière…',
+        classroom: 'Classe',
+        subject: 'Matière',
+        term: 'Période',
+      },
+      states: {
+        ABSENT: 'Absent',
+        EXCUSED: 'Excusé',
+        GRADED: 'Noté',
+        MISSING: 'Manquant',
+        NOT_APPLICABLE: 'N/A',
+      },
+      status: {
+        DRAFT: 'Brouillon',
+        REOPENED: 'Rouvert',
+        RETURNED: 'Retourné',
+        SUBMITTED: 'Soumis',
+        VALIDATED: 'Validé',
+      },
+      title: 'Notes',
+      noAssignedClasses:
+        'Aucune classe assignée. Contactez le directeur pour obtenir des affectations.',
+      optional: 'Optionnel',
+      coefficient: 'Coeff.',
+      backToDashboard: 'Retour au tableau de bord',
     },
     imports: {
       action: 'Importer',
