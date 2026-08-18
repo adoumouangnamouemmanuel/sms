@@ -48,26 +48,33 @@ export class ClassSubjectsService {
   }
 
   list(actor: AuthenticatedUser, query: ClassSubjectListQuery): ClassSubjectView[] {
-    // SchoolMaster sees all class-subjects; teachers see only their assigned ones
-    // (scoped by teacherId filter — the grade-entry grid passes the teacher's own id).
-    // Teachers see only their assigned class-subjects; SchoolMaster sees all.
+    const tenant = createTenantContext(actor.schoolId);
+    const teacherRepository = createTeacherRepository(this.db, tenant);
+
+    // Teachers see only their assigned class-subjects.
+    // Accept either teacherId (record ID) or userId (auth user ID) — resolve
+    // userId to the teacher record ID server-side so the frontend only needs
+    // to pass the authenticated user.id.
+    let resolvedTeacherId = query.teacherId;
     if (actor.role === 'TEACHER') {
-      if (!query.teacherId) {
+      if (!resolvedTeacherId && query.userId) {
+        const teacherRecord = teacherRepository.findByUserId(query.userId);
+        resolvedTeacherId = teacherRecord?.id;
+      }
+      if (!resolvedTeacherId) {
         return [];
       }
     } else {
       this.assertSchoolMaster(actor);
     }
-    const tenant = createTenantContext(actor.schoolId);
     const repository = createClassSubjectRepository(this.db, tenant);
     const listOptions: Parameters<typeof repository.list>[0] = {
       ...(query.classroomId !== undefined ? { classroomId: query.classroomId } : {}),
-      ...(query.teacherId !== undefined ? { teacherId: query.teacherId } : {}),
+      ...(resolvedTeacherId !== undefined ? { teacherId: resolvedTeacherId } : {}),
       ...(query.status !== undefined ? { status: query.status } : {}),
       limit: 200,
     };
     const subjectRepository = createSubjectRepository(this.db, tenant);
-    const teacherRepository = createTeacherRepository(this.db, tenant);
 
     return repository
       .list(listOptions)
