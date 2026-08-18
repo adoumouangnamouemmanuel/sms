@@ -377,7 +377,7 @@ describe('school setup routes', () => {
     });
   });
 
-  it('denies setup access to teachers', async () => {
+  it('allows teachers to read setup state (needed for grade entry)', async () => {
     const teacherAccessToken = await loginAndReadAccessToken('enseignant');
     const response = await server.inject({
       method: 'GET',
@@ -387,13 +387,12 @@ describe('school setup routes', () => {
       },
     });
 
-    expect(response.statusCode).toBe(403);
-    expect(readJson(response) as ApiError).toMatchObject({
-      success: false,
-      error: {
-        code: 'FORBIDDEN',
-      },
-    });
+    // Teachers need setup state (terms, academic year, enabled modules)
+    // for grade entry — read access is allowed per setup.read permission.
+    expect(response.statusCode).toBe(200);
+    const body = readJson(response) as ApiSuccess<SetupStateResponse>;
+    expect(body.success).toBe(true);
+    expect(body.data.terms).toBeDefined();
   });
 
   it('isolates setup state between different schools', async () => {
