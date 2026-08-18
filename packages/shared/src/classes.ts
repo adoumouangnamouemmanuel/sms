@@ -320,6 +320,8 @@ export const classSubjectViewSchema = z.object({
 export const classSubjectListQuerySchema = z.object({
   classroomId: z.uuid().optional(),
   teacherId: z.uuid().optional(),
+  /** For teachers: the auth user ID, resolved to teacher.id server-side. */
+  userId: z.uuid().optional(),
   status: z.enum(CLASS_RECORD_STATUS_VALUES).optional(),
 });
 
