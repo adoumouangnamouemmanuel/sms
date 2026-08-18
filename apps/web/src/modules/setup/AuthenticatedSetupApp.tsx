@@ -37,6 +37,7 @@ export function AuthenticatedSetupApp({
     apiBaseUrl,
     ...(capabilityToken ? { capabilityToken } : {}),
     ...(setupClient ? { client: setupClient } : {}),
+    userRole: user.role,
   });
 
   const [activeStep, setActiveStep] = useState<SetupStepId | null>(null);
@@ -44,9 +45,14 @@ export function AuthenticatedSetupApp({
   const currentStep = activeStep ?? setup.state?.nextStep ?? null;
   const isCompleted = setup.state?.school.setupStatus === 'COMPLETED';
   const activeStepIndex = currentStep ? setupStepOrder.indexOf(currentStep) : 0;
+  // Only a SchoolMaster configures the school. A teacher (or any other role)
+  // skips the wizard entirely - even when the school is not yet configured -
+  // instead of being forced into FORBIDDEN configuration calls.
+  const canConfigure = user.role === 'SCHOOL_MASTER';
 
-  // Once setup is complete the user can switch to the main app shell.
-  if (isInMainApp && setup.state) {
+  // Once setup is complete the user can switch to the main app shell; a
+  // non-SchoolMaster goes straight to the shell regardless of setup state.
+  if ((isInMainApp || !canConfigure) && setup.state) {
     return (
       <MainAppShell
         apiBaseUrl={apiBaseUrl}
@@ -128,7 +134,7 @@ export function AuthenticatedSetupApp({
             </div>
           ) : null}
 
-          {!isCompleted && setup.state ? (
+          {!isCompleted && canConfigure && setup.state ? (
             <SetupWizard
               activeStep={activeStep ?? setup.state.nextStep}
               apiBaseUrl={apiBaseUrl}
@@ -146,7 +152,7 @@ export function AuthenticatedSetupApp({
             />
           ) : null}
 
-          {isCompleted && setup.state ? (
+          {isCompleted && canConfigure && setup.state ? (
             <SetupCompleteDashboard
               onEnterApp={() => {
                 setIsInMainApp(true);

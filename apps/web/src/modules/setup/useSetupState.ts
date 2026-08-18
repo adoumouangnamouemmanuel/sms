@@ -42,13 +42,24 @@ export interface UseSetupStateOptions {
   apiBaseUrl: string | null;
   capabilityToken?: string;
   client?: SetupClient;
+  userRole?: string;
 }
 
-export function useSetupState({ apiBaseUrl, capabilityToken, client }: UseSetupStateOptions) {
+export function useSetupState({
+  apiBaseUrl,
+  capabilityToken,
+  client,
+  userRole,
+}: UseSetupStateOptions) {
   const [state, setState] = useState<SetupStateResponse | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Non-SchoolMaster roles (teachers, etc.) never call the setup endpoint
+  // because the backend returns 403. Provide a synthetic completed state
+  // so the component renders MainAppShell directly without a flash.
+  const isNonMaster = userRole != null && userRole !== 'SCHOOL_MASTER';
 
   const requestOptions = useCallback(
     (extra?: SetupRequestOptions): SetupRequestOptions => ({
@@ -59,6 +70,38 @@ export function useSetupState({ apiBaseUrl, capabilityToken, client }: UseSetupS
   );
 
   const load = useCallback(async () => {
+    if (isNonMaster) {
+      // Teachers never configure the school — provide a synthetic
+      // completed state so the shell renders immediately.
+      setState({
+        school: {
+          id: '',
+          code: '',
+          name: '',
+          shortName: null,
+          logoUrl: null,
+          address: null,
+          city: null,
+          country: 'TD',
+          phone: null,
+          email: null,
+          motto: null,
+          ministryCode: null,
+          locale: 'fr',
+          timezone: 'Africa/Ndjamena',
+          currency: 'XAF',
+          setupStatus: 'COMPLETED',
+        },
+        academicYear: null,
+        termSystem: 'TRIMESTER',
+        terms: [],
+        classLevels: [],
+        enabledModules: [],
+        nextStep: 'review',
+      });
+      return;
+    }
+
     if (!apiBaseUrl && !client) {
       return;
     }
@@ -77,7 +120,7 @@ export function useSetupState({ apiBaseUrl, capabilityToken, client }: UseSetupS
     } finally {
       setIsLoading(false);
     }
-  }, [apiBaseUrl, client, requestOptions]);
+  }, [apiBaseUrl, client, isNonMaster, requestOptions]);
 
   useEffect(() => {
     const loadHandle = window.setTimeout(() => {

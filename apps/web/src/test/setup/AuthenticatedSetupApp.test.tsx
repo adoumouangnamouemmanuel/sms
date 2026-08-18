@@ -13,6 +13,29 @@ const user = {
   role: 'SCHOOL_MASTER',
 } as const;
 
+describe('teacher routing', () => {
+  it('sends a teacher straight to the main app shell instead of the SchoolMaster wizard', async () => {
+    const pendingState = createSetupState({ setupStatus: 'PENDING', nextStep: 'profile' });
+    const setupClient = createSetupClient({ getState: vi.fn().mockResolvedValue(pendingState) });
+
+    render(
+      <AuthenticatedSetupApp
+        apiBaseUrl="http://127.0.0.1:49152"
+        onLoggedOut={vi.fn()}
+        setupClient={setupClient}
+        user={{ ...user, username: 'enseignant', role: 'TEACHER' }}
+      />
+    );
+
+    // The SchoolMaster-only wizard must never appear for a teacher.
+    expect(await screen.findByText('enseignant')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Profil de l’école' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Votre rôle ne permet pas de configurer l'école.")
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe('AuthenticatedSetupApp', () => {
   it('loads setup state and advances after saving the profile step', async () => {
     const userSession = userEvent.setup();
