@@ -51,7 +51,9 @@ export class ClassroomsService {
   }
 
   list(actor: AuthenticatedUser, query: ClassroomListQuery): PaginatedClassroomsResponse {
-    this.assertSchoolMaster(actor);
+    if (actor.role !== 'TEACHER') {
+      this.assertSchoolMaster(actor);
+    }
     const tenant = createTenantContext(actor.schoolId);
     const repository = createClassroomRepository(this.db, tenant);
     const listOptions = {
