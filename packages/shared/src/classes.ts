@@ -292,6 +292,10 @@ export const updateClassSubjectRequestSchema = z.object({
   recordVersion: z.number().int().positive().optional(),
 });
 
+export const removeClassSubjectRequestSchema = z.object({
+  reason: z.string().trim().min(1).max(500).optional(),
+});
+
 export const classSubjectResponseSchema = z.object({
   id: z.uuid(),
   schoolId: z.uuid(),
@@ -314,7 +318,8 @@ export const classSubjectViewSchema = z.object({
 });
 
 export const classSubjectListQuerySchema = z.object({
-  classroomId: z.uuid(),
+  classroomId: z.uuid().optional(),
+  teacherId: z.uuid().optional(),
   status: z.enum(CLASS_RECORD_STATUS_VALUES).optional(),
 });
 
