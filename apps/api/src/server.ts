@@ -46,6 +46,7 @@ import {
   StudentsService,
   TeachersService,
 } from './modules/people/index.js';
+import { registerAccessRoutes, PermissionService } from './modules/access/index.js';
 import { registerSetupRoutes, SetupService } from './modules/setup/index.js';
 export { CAPABILITY_HEADER } from './sidecar-contract.js';
 import { CAPABILITY_HEADER } from './sidecar-contract.js';
@@ -226,6 +227,10 @@ export function buildServer(options: BuildServerOptions = {}) {
       setupService: new SetupService(database, {
         ...(options.auth?.now ? { now: options.auth.now } : {}),
       }),
+    });
+    registerAccessRoutes(server, {
+      authService,
+      permissionService: new PermissionService(database),
     });
     const gradingPolicyService = new GradingPolicyService(database, {
       ...(options.auth?.now ? { now: options.auth.now } : {}),
