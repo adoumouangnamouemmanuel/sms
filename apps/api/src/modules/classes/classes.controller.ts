@@ -11,6 +11,7 @@ import {
   curriculumCopyPreviewRequestSchema,
   enrolOptionalSubjectsRequestSchema,
   enrolStudentsRequestSchema,
+  removeClassSubjectRequestSchema,
   saveLevelCurriculumRequestSchema,
   setSubjectGroupMembersRequestSchema,
   subjectListQuerySchema,
@@ -383,6 +384,12 @@ export class ClassesController {
   };
 
   readonly removeClassSubject = async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsedBody = removeClassSubjectRequestSchema.safeParse(request.body ?? {});
+
+    if (!parsedBody.success) {
+      return sendValidationError(reply, parsedBody.error);
+    }
+
     try {
       const actor = await this.authenticateRequest(request);
 
@@ -391,6 +398,7 @@ export class ClassesController {
         data: this.classSubjectsService.remove(
           actor,
           readParam(request, 'classSubjectId'),
+          parsedBody.data.reason,
           getRequestAuditContext(request)
         ),
         message: 'Matiere retiree de la classe.',

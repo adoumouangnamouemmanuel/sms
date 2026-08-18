@@ -10,6 +10,7 @@ import type {
 import { describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { ClassesModule } from '../../modules/classes/ClassesModule';
+import { ClassesApiError } from '../../modules/classes/classesErrors';
 import type { ClassesClient } from '../../modules/classes/useClassesState';
 
 // ---------------------------------------------------------------------------
@@ -475,5 +476,77 @@ describe('ClassesModule', () => {
       { reason: 'Classe fermee cette annee' },
       expect.any(Object)
     );
+  });
+
+  it('requires confirmation and a reason before removing a class subject', async () => {
+    const userSession = userEvent.setup();
+    const removeClassSubject = vi.fn().mockResolvedValue(classSubjectView);
+    const client = createClassesClient({ removeClassSubject });
+
+    render(
+      <ClassesModule
+        apiBaseUrl="http://127.0.0.1:49152"
+        client={client}
+        setupState={createSetupState()}
+      />
+    );
+
+    await userSession.click(
+      await screen.findByRole('button', { name: /Sixième 6E-A/ }, { timeout: 3000 })
+    );
+    const mathRow = screen.getByRole('row', { name: /Mathématiques/ });
+    await userSession.click(within(mathRow).getByRole('button', { name: 'Retirer' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Retirer « Mathématiques » du programme/)).toBeInTheDocument();
+    expect(removeClassSubject).not.toHaveBeenCalled();
+
+    await userSession.type(
+      within(dialog).getByRole('textbox', { name: /Motif/i }),
+      'Erreur d affectation'
+    );
+    await userSession.click(within(dialog).getByRole('button', { name: 'Retirer' }));
+
+    expect(removeClassSubject).toHaveBeenCalledWith(
+      classSubjectView.classSubject.id,
+      { reason: 'Erreur d affectation' },
+      expect.any(Object)
+    );
+  });
+
+  it('shows a clear error when assigning an already-assigned subject', async () => {
+    const userSession = userEvent.setup();
+    const assignClassSubject = vi
+      .fn()
+      .mockRejectedValue(
+        new ClassesApiError(
+          'CLASS_SUBJECT_PAIR_EXISTS',
+          'Cette matière est déjà affectée à cette classe.',
+          409
+        )
+      );
+    const client = createClassesClient({ assignClassSubject });
+
+    render(
+      <ClassesModule
+        apiBaseUrl="http://127.0.0.1:49152"
+        client={client}
+        setupState={createSetupState()}
+      />
+    );
+
+    await userSession.click(
+      await screen.findByRole('button', { name: /Sixième 6E-A/ }, { timeout: 3000 })
+    );
+    await userSession.click(await screen.findByRole('button', { name: 'Affecter une matière' }));
+
+    const dialog = await screen.findByRole('dialog');
+    await userSession.selectOptions(within(dialog).getByLabelText('Matière *'), subject.id);
+    await userSession.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    expect(
+      await within(dialog).findByText('Cette matière est déjà affectée à cette classe.')
+    ).toBeInTheDocument();
+    expect(assignClassSubject).toHaveBeenCalledTimes(1);
   });
 });
