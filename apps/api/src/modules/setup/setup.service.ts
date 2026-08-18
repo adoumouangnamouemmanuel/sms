@@ -1,3 +1,4 @@
+import { can } from '@edutrack/domain';
 import {
   createAcademicYearRepository,
   createAppreciationRepository,
@@ -74,8 +75,11 @@ export class SetupService {
   }
 
   getState(actor: AuthenticatedUser): SetupStateResponse {
-    this.assertSchoolMaster(actor);
-
+    // Read-only: any authenticated user with setup.read permission can
+    // access this (teachers need terms, academic year for grade entry).
+    if (!can(actor.role, 'setup.read')) {
+      throw setupForbidden();
+    }
     return this.readState(actor.schoolId);
   }
 
