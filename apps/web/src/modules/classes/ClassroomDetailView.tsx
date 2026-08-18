@@ -138,6 +138,7 @@ export function ClassroomDetailView({
   const [importOpen, setImportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<ClassSubjectView | null>(null);
 
   const requestOptions = useCallback(
     (): ClassesRequestOptions => (capabilityToken ? { capabilityToken } : {}),
@@ -475,22 +476,8 @@ export function ClassroomDetailView({
                     {classSubjects.map((view) => (
                       <ClassSubjectRow
                         key={view.classSubject.id}
-                        onRemoved={async () => {
-                          if (!apiBaseUrl && !client) return;
-                          try {
-                            if (client) {
-                              await client.removeClassSubject(view.classSubject.id);
-                            } else {
-                              await removeClassSubjectPublic(
-                                apiBaseUrl ?? '',
-                                view.classSubject.id,
-                                requestOptions()
-                              );
-                            }
-                            await loadAll();
-                          } catch (error) {
-                            setErrorKey(resolveClassesErrorMessageKey(error));
-                          }
+                        onRemoved={() => {
+                          setRemoveTarget(view);
                         }}
                         onUpdated={async (coefficient) => {
                           try {
@@ -616,6 +603,51 @@ export function ClassroomDetailView({
         />
       ) : null}
 
+      {removeTarget ? (
+        <ArchiveDialog
+          labels={{
+            title: t('classes.curriculum.removeTitle'),
+            body: t('classes.curriculum.removeBody', {
+              subject: removeTarget.subjectName,
+              classroom: classroom.classroom.name ?? classroom.classroom.code,
+            }),
+            reasonLabel: t('classes.archiveReasonLabel'),
+            reasonPlaceholder: t('classes.archiveReasonPlaceholder'),
+            reasonRequiredMessage: t('classes.archiveReasonRequired'),
+            confirmLabel: t('classes.curriculum.remove'),
+            cancelLabel: t('classes.cancel'),
+          }}
+          onClose={() => {
+            setRemoveTarget(null);
+          }}
+          onConfirm={async (reason) => {
+            if (!apiBaseUrl && !client) {
+              return;
+            }
+            try {
+              if (client) {
+                await client.removeClassSubject(
+                  removeTarget.classSubject.id,
+                  reason ? { reason } : undefined,
+                  requestOptions()
+                );
+              } else {
+                await removeClassSubjectPublic(
+                  apiBaseUrl ?? '',
+                  removeTarget.classSubject.id,
+                  reason ? { reason } : undefined,
+                  requestOptions()
+                );
+              }
+              setRemoveTarget(null);
+              await loadAll();
+            } catch (error) {
+              setErrorKey(resolveClassesErrorMessageKey(error));
+            }
+          }}
+        />
+      ) : null}
+
       {archiveOpen ? (
         <ArchiveDialog
           labels={{
@@ -671,8 +703,8 @@ function useDetailApi(apiBaseUrl: string | null, client?: ClassesClient): Detail
           : getClassroomRoster(apiBaseUrl ?? '', classroomId, options),
       classSubjects: (classroomId, options) =>
         client
-          ? client.listClassSubjects(classroomId, options)
-          : listClassSubjects(apiBaseUrl ?? '', classroomId, options),
+          ? client.listClassSubjects({ classroomId }, options)
+          : listClassSubjects(apiBaseUrl ?? '', { classroomId }, options),
       enrol: (input, options) =>
         client
           ? client.enrolStudents(input, options)
@@ -758,10 +790,11 @@ function useDetailApi(apiBaseUrl: string | null, client?: ClassesClient): Detail
 async function removeClassSubjectPublic(
   apiBaseUrl: string,
   classSubjectId: string,
+  input: { reason?: string } | undefined,
   options: ClassesRequestOptions
 ) {
   const { removeClassSubject } = await import('./classesApi');
-  await removeClassSubject(apiBaseUrl, classSubjectId, options);
+  await removeClassSubject(apiBaseUrl, classSubjectId, input, options);
 }
 
 // ---------------------------------------------------------------------------
@@ -774,7 +807,7 @@ function ClassSubjectRow({
   onUpdated,
 }: {
   view: ClassSubjectView;
-  onRemoved: () => Promise<void>;
+  onRemoved: () => void;
   onUpdated: (coefficient: number) => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -867,7 +900,7 @@ function ClassSubjectRow({
               <button
                 className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[12px] font-bold text-red-500 hover:bg-red-50"
                 onClick={() => {
-                  void onRemoved();
+                  onRemoved();
                 }}
                 type="button"
               >
@@ -916,6 +949,7 @@ function AssignSubjectModal({
   const [isRequired, setIsRequired] = useState(true);
   const [teacherId, setTeacherId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   // Coefficient of the selected subject in this class's level curriculum:
   // the natural default so per-class assignments inherit the level coefficient
   // (design §4.3) instead of silently conflicting with it.
@@ -987,6 +1021,7 @@ function AssignSubjectModal({
         onSubmit={(event) => {
           event.preventDefault();
           setIsSaving(true);
+          setSubmitError(null);
           void onSubmit({
             classroomId,
             subjectId,
@@ -994,7 +1029,9 @@ function AssignSubjectModal({
             isRequired,
             teacherId: teacherId || null,
           })
-            .catch(() => undefined)
+            .catch((error: unknown) => {
+              setSubmitError(resolveClassesErrorMessageKey(error));
+            })
             .finally(() => {
               setIsSaving(false);
             });
@@ -1079,6 +1116,16 @@ function AssignSubjectModal({
             ))}
           </select>
         </label>
+
+        {submitError ? (
+          <p
+            aria-live="polite"
+            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-bold text-red-700"
+            role="alert"
+          >
+            {t(submitError)}
+          </p>
+        ) : null}
 
         <div className="flex justify-end gap-2 pt-2">
           <ModalCancelButton label={t('classes.cancel')} onClose={onClose} />

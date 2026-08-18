@@ -109,7 +109,7 @@ export interface ClassesClient {
     options?: ClassesRequestOptions
   ): Promise<PaginatedClassroomsResponse>;
   listClassSubjects(
-    classroomId: string,
+    params: { classroomId?: string; teacherId?: string },
     options?: ClassesRequestOptions
   ): Promise<ClassSubjectView[]>;
   /** Level curriculum (roadmap §9.5) - optional test seams. */
@@ -158,6 +158,7 @@ export interface ClassesClient {
   ): Promise<SubjectResponse>;
   removeClassSubject(
     classSubjectId: string,
+    input?: { reason?: string },
     options?: ClassesRequestOptions
   ): Promise<ClassSubjectView>;
   updateClassroom(
@@ -573,8 +574,8 @@ export function useClassesModule({ apiBaseUrl, capabilityToken, client }: UseCla
       }
 
       return client
-        ? client.listClassSubjects(classroomId, requestOptions())
-        : listClassSubjects(apiBaseUrl ?? '', classroomId, requestOptions());
+        ? client.listClassSubjects({ classroomId }, requestOptions())
+        : listClassSubjects(apiBaseUrl ?? '', { classroomId }, requestOptions());
     },
     [apiBaseUrl, client, requestOptions]
   );
@@ -604,12 +605,21 @@ export function useClassesModule({ apiBaseUrl, capabilityToken, client }: UseCla
   );
 
   const removeSubjectAssignment = useCallback(
-    async (classSubjectId: string) =>
+    async (classSubjectId: string, reason?: string) =>
       runMutation(
         () =>
           client
-            ? client.removeClassSubject(classSubjectId, requestOptions())
-            : removeClassSubjectRequest(apiBaseUrl ?? '', classSubjectId, requestOptions()),
+            ? client.removeClassSubject(
+                classSubjectId,
+                reason ? { reason } : undefined,
+                requestOptions()
+              )
+            : removeClassSubjectRequest(
+                apiBaseUrl ?? '',
+                classSubjectId,
+                reason ? { reason } : undefined,
+                requestOptions()
+              ),
         () => Promise.resolve()
       ),
     [apiBaseUrl, client, requestOptions, runMutation]
