@@ -37,7 +37,6 @@ export function AuthenticatedSetupApp({
     apiBaseUrl,
     ...(capabilityToken ? { capabilityToken } : {}),
     ...(setupClient ? { client: setupClient } : {}),
-    userRole: user.role,
   });
 
   const [activeStep, setActiveStep] = useState<SetupStepId | null>(null);
