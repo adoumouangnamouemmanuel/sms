@@ -52,7 +52,8 @@ export function TeacherDashboard({
     setLoading(true);
     setErrorKey(null);
     try {
-      const assigned = await listClassSubjects(apiBaseUrl, { teacherId: user.id }, requestOptions);
+      // userId resolves to teacher.id server-side
+      const assigned = await listClassSubjects(apiBaseUrl, { userId: user.id }, requestOptions);
       setAssignments(assigned);
 
       const classroomIds = [...new Set(assigned.map((cs) => cs.classSubject.classroomId))];
