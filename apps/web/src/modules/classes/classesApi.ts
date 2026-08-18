@@ -221,12 +221,13 @@ export async function exportClassRegister(
 
 export async function listClassSubjects(
   apiBaseUrl: string,
-  params: { classroomId?: string; teacherId?: string },
+  params: { classroomId?: string; teacherId?: string; userId?: string },
   options: ClassesRequestOptions = {}
 ) {
   const searchParams = new URLSearchParams();
   if (params.classroomId) searchParams.set('classroomId', params.classroomId);
   if (params.teacherId) searchParams.set('teacherId', params.teacherId);
+  if (params.userId) searchParams.set('userId', params.userId);
   return requestJson<ClassSubjectView[]>(apiBaseUrl, `/class-subjects?${searchParams.toString()}`, {
     method: 'GET',
     options,
