@@ -347,6 +347,7 @@ export function MainAppShell({
   const { can, isLoading: permissionsLoading } = usePermissions({
     apiBaseUrl,
     ...(capabilityToken ? { capabilityToken } : {}),
+    fallbackRole: user.role,
   });
 
   const enabledModuleNames = setupState.enabledModules.map((m) => m.moduleName);

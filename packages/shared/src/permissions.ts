@@ -92,7 +92,10 @@ export const ROLE_PERMISSIONS: Readonly<Record<AuthUserRole, readonly Permission
     'setup.read',
     'auth.password.change',
     'dashboard.read',
-    'students.read',
+    // students.read is intentionally excluded: the StudentsService blocks
+    // teachers with assertSchoolMaster. A teacher sees students only through
+    // the grade-entry roster (their assigned classes). If a scoped student
+    // list is needed later, implement a teacher-specific endpoint first.
     'grades.submissions.ensure',
     'grades.entry',
     'grades.submission.submit',

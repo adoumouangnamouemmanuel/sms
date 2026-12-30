@@ -535,6 +535,231 @@ describe('grades routes (Phase 5.1)', () => {
   });
 
   // -------------------------------------------------------------------------
+  // SchoolMaster validation (roadmap §11.8-§11.11)
+  // -------------------------------------------------------------------------
+
+  it('validates a submitted submission: SUBMITTED -> VALIDATED', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    const { devoirTypeId, compositionTypeId } = await publishSchoolDefaultPolicy(accessToken);
+    const submission = await createSubmission(accessToken);
+
+    // Create instances and grade them fully.
+    const dev1 = await createInstance(accessToken, devoirTypeId);
+    const dev2 = await createInstance(accessToken, devoirTypeId);
+    const comp = await createInstance(accessToken, compositionTypeId);
+    for (const instance of [dev1, dev2, comp]) {
+      await saveResults(accessToken, instance.id, [
+        { studentId: studentOneId, state: 'GRADED', resultHundredths: 1500 },
+        { studentId: studentTwoId, state: 'GRADED', resultHundredths: 1600 },
+        { studentId: studentThreeId, state: 'GRADED', resultHundredths: 1700 },
+      ]);
+    }
+
+    // Submit.
+    await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/submit`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+
+    // Validate.
+    const response = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/validate`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(response.statusCode).toBe(200);
+    const result = readJson(response) as ApiSuccess<{ submission: SubmissionView }>;
+    expect(result.data.submission.status).toBe('VALIDATED');
+    expect(result.data.submission.validatedBy).toBe(schoolMasterId);
+    expect(findLatestAuditAction()).toBe('GRADE_SUBMISSION_VALIDATE');
+  });
+
+  it('rejects validation of a non-SUBMITTED submission', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    const submission = await createSubmission(accessToken);
+
+    // Try to validate a DRAFT submission.
+    const response = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/validate`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(response.statusCode).toBe(409);
+    expect((readJson(response) as ApiFailure).error.code).toBe('SUBMISSION_INVALID_TRANSITION');
+  });
+
+  it('returns a submission to teacher: SUBMITTED -> RETURNED', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    const { devoirTypeId, compositionTypeId } = await publishSchoolDefaultPolicy(accessToken);
+    const submission = await createSubmission(accessToken);
+
+    const dev1 = await createInstance(accessToken, devoirTypeId);
+    const dev2 = await createInstance(accessToken, devoirTypeId);
+    const comp = await createInstance(accessToken, compositionTypeId);
+    for (const instance of [dev1, dev2, comp]) {
+      await saveResults(accessToken, instance.id, [
+        { studentId: studentOneId, state: 'GRADED', resultHundredths: 1500 },
+        { studentId: studentTwoId, state: 'GRADED', resultHundredths: 1600 },
+        { studentId: studentThreeId, state: 'GRADED', resultHundredths: 1700 },
+      ]);
+    }
+
+    await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/submit`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+
+    // Return with reason.
+    const response = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/return`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { reason: 'Erreur de saisie pour l\u2019élève 2' },
+    });
+    expect(response.statusCode).toBe(200);
+    const result = readJson(response) as ApiSuccess<{ submission: SubmissionView }>;
+    expect(result.data.submission.status).toBe('RETURNED');
+    expect(result.data.submission.returnReason).toBe('Erreur de saisie pour l\u2019élève 2');
+    expect(result.data.submission.returnedBy).toBe(schoolMasterId);
+    expect(findLatestAuditAction()).toBe('GRADE_SUBMISSION_RETURN');
+  });
+
+  it('rejects return with a reason shorter than 3 characters', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    const { devoirTypeId, compositionTypeId } = await publishSchoolDefaultPolicy(accessToken);
+    const submission = await createSubmission(accessToken);
+
+    const dev1 = await createInstance(accessToken, devoirTypeId);
+    const dev2 = await createInstance(accessToken, devoirTypeId);
+    const comp = await createInstance(accessToken, compositionTypeId);
+    for (const instance of [dev1, dev2, comp]) {
+      await saveResults(accessToken, instance.id, [
+        { studentId: studentOneId, state: 'GRADED', resultHundredths: 1500 },
+        { studentId: studentTwoId, state: 'GRADED', resultHundredths: 1600 },
+        { studentId: studentThreeId, state: 'GRADED', resultHundredths: 1700 },
+      ]);
+    }
+
+    await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/submit`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+
+    const response = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/return`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { reason: 'ab' },
+    });
+    expect(response.statusCode).toBe(400);
+    expect((readJson(response) as ApiFailure).error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('reopens a validated submission: VALIDATED -> REOPENED', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    const { devoirTypeId, compositionTypeId } = await publishSchoolDefaultPolicy(accessToken);
+    const submission = await createSubmission(accessToken);
+
+    const dev1 = await createInstance(accessToken, devoirTypeId);
+    const dev2 = await createInstance(accessToken, devoirTypeId);
+    const comp = await createInstance(accessToken, compositionTypeId);
+    for (const instance of [dev1, dev2, comp]) {
+      await saveResults(accessToken, instance.id, [
+        { studentId: studentOneId, state: 'GRADED', resultHundredths: 1500 },
+        { studentId: studentTwoId, state: 'GRADED', resultHundredths: 1600 },
+        { studentId: studentThreeId, state: 'GRADED', resultHundredths: 1700 },
+      ]);
+    }
+
+    await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/submit`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/validate`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+
+    // Reopen.
+    const response = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/reopen`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { reason: 'Correction demandée par l\u2019inspecteur' },
+    });
+    expect(response.statusCode).toBe(200);
+    const result = readJson(response) as ApiSuccess<{ submission: SubmissionView }>;
+    expect(result.data.submission.status).toBe('REOPENED');
+    expect(result.data.submission.reopenReason).toBe('Correction demandée par l\u2019inspecteur');
+    expect(findLatestAuditAction()).toBe('GRADE_SUBMISSION_REOPEN');
+  });
+
+  it('rejects reopen of a non-VALIDATED submission', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+    const { devoirTypeId, compositionTypeId } = await publishSchoolDefaultPolicy(accessToken);
+    const submission = await createSubmission(accessToken);
+
+    const dev1 = await createInstance(accessToken, devoirTypeId);
+    const dev2 = await createInstance(accessToken, devoirTypeId);
+    const comp = await createInstance(accessToken, compositionTypeId);
+    for (const instance of [dev1, dev2, comp]) {
+      await saveResults(accessToken, instance.id, [
+        { studentId: studentOneId, state: 'GRADED', resultHundredths: 1500 },
+        { studentId: studentTwoId, state: 'GRADED', resultHundredths: 1600 },
+        { studentId: studentThreeId, state: 'GRADED', resultHundredths: 1700 },
+      ]);
+    }
+
+    await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/submit`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+
+    // Try to reopen a SUBMITTED (not VALIDATED).
+    const response = await server.inject({
+      method: 'POST',
+      url: `/grades/submissions/${submission.id}/reopen`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { reason: 'Test reason' },
+    });
+    expect(response.statusCode).toBe(409);
+    expect((readJson(response) as ApiFailure).error.code).toBe('SUBMISSION_INVALID_TRANSITION');
+  });
+
+  it('returns the validation dashboard with class-subject rows', async () => {
+    const accessToken = await loginAndReadAccessToken('directeur');
+
+    const response = await server.inject({
+      method: 'GET',
+      url: `/grades/validation-dashboard?termId=${termOneId}`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(response.statusCode).toBe(200);
+    const result = readJson(response) as ApiSuccess<{ rows: Array<{ classSubjectId: string; submissionStatus: string | null }> }>;
+    expect(result.data.rows.length).toBeGreaterThan(0);
+    // At least one row should exist for our class-subject.
+    const mathRow = result.data.rows.find((r) => r.classSubjectId === classSubjectMath);
+    expect(mathRow).toBeDefined();
+  });
+
+  it('rejects validation dashboard for a teacher', async () => {
+    const accessToken = await loginAndReadAccessToken('enseignant');
+
+    const response = await server.inject({
+      method: 'GET',
+      url: `/grades/validation-dashboard?termId=${termOneId}`,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  // -------------------------------------------------------------------------
   // Helpers
   // -------------------------------------------------------------------------
 

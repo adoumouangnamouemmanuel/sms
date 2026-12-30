@@ -7,6 +7,7 @@ import type {
   GetOrCreateSubmissionRequest,
   StudentAssessmentResultRow,
   StudentAssessmentResultView,
+  SubmissionDashboardRow,
   SubmissionView,
 } from '@edutrack/shared';
 import { fetchWithTimeout } from '../../lib/httpClient';
@@ -91,6 +92,21 @@ export async function createInstance(
   return response.instance;
 }
 
+export async function closeInstance(
+  apiBaseUrl: string,
+  instanceId: string,
+  reason: string | undefined,
+  options: GradesRequestOptions = {}
+) {
+  const response = await requestJson<{ instance: AssessmentInstanceView }>(
+    apiBaseUrl,
+    `/assessment-instances/${instanceId}/close`,
+    { method: 'POST', body: { reason }, options }
+  );
+
+  return response.instance;
+}
+
 // ---- Submissions (roadmap §11.7) -------------------------------------------
 
 export async function getOrCreateSubmission(
@@ -118,6 +134,64 @@ export async function submitSubmission(
     { method: 'POST', options }
   );
 
+  return response.submission;
+}
+
+// ---- SchoolMaster actions (roadmap §11.8-§11.11) ---------------------------
+
+export async function fetchValidationDashboard(
+  apiBaseUrl: string,
+  termId: string,
+  options: GradesRequestOptions = {}
+) {
+  const params = new URLSearchParams();
+  params.set('termId', termId);
+  const response = await requestJson<{ rows: SubmissionDashboardRow[] }>(
+    apiBaseUrl,
+    `/grades/validation-dashboard?${params.toString()}`,
+    { method: 'GET', options }
+  );
+  return response.rows;
+}
+
+export async function returnSubmission(
+  apiBaseUrl: string,
+  submissionId: string,
+  reason: string,
+  options: GradesRequestOptions = {}
+) {
+  const response = await requestJson<{ submission: SubmissionView }>(
+    apiBaseUrl,
+    `/grades/submissions/${submissionId}/return`,
+    { method: 'POST', body: { reason }, options }
+  );
+  return response.submission;
+}
+
+export async function validateSubmission(
+  apiBaseUrl: string,
+  submissionId: string,
+  options: GradesRequestOptions = {}
+) {
+  const response = await requestJson<{ submission: SubmissionView }>(
+    apiBaseUrl,
+    `/grades/submissions/${submissionId}/validate`,
+    { method: 'POST', options }
+  );
+  return response.submission;
+}
+
+export async function reopenSubmission(
+  apiBaseUrl: string,
+  submissionId: string,
+  reason: string,
+  options: GradesRequestOptions = {}
+) {
+  const response = await requestJson<{ submission: SubmissionView }>(
+    apiBaseUrl,
+    `/grades/submissions/${submissionId}/reopen`,
+    { method: 'POST', body: { reason }, options }
+  );
   return response.submission;
 }
 

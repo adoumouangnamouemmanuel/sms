@@ -14,6 +14,7 @@ import {
   type ClassesRequestOptions,
 } from '../classes/classesApi';
 import {
+  closeInstance,
   createInstance,
   fetchGradeContext,
   getOrCreateSubmission,
@@ -23,6 +24,7 @@ import {
 } from './gradesApi';
 import { GradeEntryGrid, type GradeEntryClient } from './GradeEntryGrid';
 import { resolveGradesErrorMessageKey } from './gradesErrors';
+import { ValidationDashboard } from './ValidationDashboard';
 
 export interface GradesModuleProps {
   apiBaseUrl: string | null;
@@ -47,6 +49,10 @@ export function GradesModule({
 }: GradesModuleProps) {
   const { t } = useTranslation();
   const isTeacher = user.role === 'TEACHER';
+
+  // SchoolMaster view toggle: validation dashboard vs grade entry.
+  type MasterView = 'dashboard' | 'entry';
+  const [masterView, setMasterView] = useState<MasterView>('dashboard');
 
   const [classrooms, setClassrooms] = useState<ClassroomView[]>([]);
   const [teacherClassSubjects, setTeacherClassSubjects] = useState<ClassSubjectView[]>([]);
@@ -93,12 +99,17 @@ export function GradesModule({
       }
 
       // Fetch the actual classrooms for display (name, code, level).
-      const allClassrooms = await listClassrooms(
-        apiBaseUrl,
-        { academicYearId: setupState.academicYear?.id, status: 'active', limit: 100, offset: 0 },
-        requestOptions()
-      );
-      setClassrooms(allClassrooms.items.filter((c) => classroomIds.includes(c.classroom.id)));
+      // Classroom names are cosmetic — if the list fails we still proceed.
+      try {
+        const allClassrooms = await listClassrooms(
+          apiBaseUrl,
+          { academicYearId: setupState.academicYear?.id, status: 'active', limit: 100, offset: 0 },
+          requestOptions()
+        );
+        setClassrooms(allClassrooms.items.filter((c) => classroomIds.includes(c.classroom.id)));
+      } catch {
+        // Non-fatal: classroom names won't display but grade entry still works.
+      }
     } catch (error) {
       setErrorKey(resolveGradesErrorMessageKey(error));
     } finally {
@@ -253,6 +264,12 @@ export function GradesModule({
         }
         return createInstance(apiBaseUrl, input, requestOptions());
       },
+      closeInstance: (instanceId, reason) => {
+        if (!apiBaseUrl) {
+          throw new Error('apiBaseUrl missing');
+        }
+        return closeInstance(apiBaseUrl, instanceId, reason, requestOptions());
+      },
       submit: (submissionId) => {
         if (!apiBaseUrl) {
           throw new Error('apiBaseUrl missing');
@@ -321,17 +338,39 @@ export function GradesModule({
   const selectClassName =
     'h-11 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold text-slate-700 shadow-[inset_0_2px_4px_rgba(0,0,0,0.02)] outline-none transition-all hover:border-slate-300 focus:border-teal-500 focus:ring-4 focus:ring-teal-600/10';
 
+  // For the SchoolMaster: determine if we're in grade-entry mode.
+  const masterInEntry = !isTeacher && showMasterGrid;
+  const masterOnDashboard = !isTeacher && masterView === 'dashboard' && !masterInEntry;
+
   return (
     <div className="space-y-5 p-5 lg:p-6">
-      {/* Header */}
+      {/* Header — adapts to the current view */}
       <div>
-        <p className="text-[11px] font-black uppercase tracking-[0.18em] text-teal-600">
-          {t('grades.moduleEyebrow')}
-        </p>
-        <h2 className="mt-1 text-xl font-black tracking-tight text-slate-900">
-          {t('grades.title')}
-        </h2>
-        <p className="mt-1 text-[12px] font-semibold text-slate-400">{t('grades.moduleHint')}</p>
+        {masterOnDashboard ? (
+          <>
+            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-teal-600">
+              {t('grades.dashboard.subtitle')}
+            </p>
+            <h2 className="mt-1 text-xl font-black tracking-tight text-slate-900">
+              {t('grades.dashboard.title')}
+            </h2>
+            <p className="mt-1 text-[12px] font-semibold text-slate-400">
+              {t('grades.dashboard.description')}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-teal-600">
+              {t('grades.moduleEyebrow')}
+            </p>
+            <h2 className="mt-1 text-xl font-black tracking-tight text-slate-900">
+              {t('grades.title')}
+            </h2>
+            <p className="mt-1 text-[12px] font-semibold text-slate-400">
+              {t('grades.moduleHint')}
+            </p>
+          </>
+        )}
       </div>
 
       {errorKey ? (
@@ -474,9 +513,63 @@ export function GradesModule({
         </div>
       )}
 
-      {/* ── SchoolMaster pickers ──────────────────────────────────────────── */}
+      {/* ── SchoolMaster view toggle + pickers ────────────────────────────── */}
       {!isTeacher && !showMasterGrid && (
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-4">
+          <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 w-fit">
+            <button
+              className={`rounded-lg px-4 py-2 text-[12px] font-bold transition ${
+                masterView === 'dashboard'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+              onClick={() => setMasterView('dashboard')}
+              type="button"
+            >
+              {t('grades.dashboard.viewToggle')}
+            </button>
+            <button
+              className={`rounded-lg px-4 py-2 text-[12px] font-bold transition ${
+                masterView === 'entry'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+              onClick={() => setMasterView('entry')}
+              type="button"
+            >
+              {t('grades.picker.viewToggle')}
+            </button>
+          </div>
+
+          {masterView === 'dashboard' && (
+            <ValidationDashboard
+              apiBaseUrl={apiBaseUrl}
+              capabilityToken={capabilityToken}
+              onNavigateToGradeEntry={(classroomId, subjectId) => {
+                setMasterView('entry');
+                setClassroomId(classroomId);
+                handleSubjectChange(subjectId);
+              }}
+              onSessionExpired={onSessionExpired}
+              termId={termId}
+            />
+          )}
+
+          {masterView === 'entry' && !showMasterGrid && (
+            <div className="space-y-4">
+              <button
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] font-bold text-slate-600 transition hover:border-slate-300 hover:text-slate-800"
+                onClick={() => {
+                  setMasterView('dashboard');
+                  setClassroomId('');
+                  setSubjectId('');
+                  setContext(null);
+                }}
+                type="button"
+              >
+                ← {t('grades.dashboard.backToDashboard')}
+              </button>
+              <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1.5">
             <span className="text-[13px] font-bold text-slate-800">
               {t('grades.picker.classroom')}
@@ -534,6 +627,9 @@ export function GradesModule({
               ))}
             </select>
           </label>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -569,7 +665,7 @@ export function GradesModule({
             />
           ) : null}
 
-          {!loading && !loadingGrid && !context && !classroomId && (
+          {!loading && !loadingGrid && !context && !classroomId && masterView !== 'dashboard' && (
             <div className="rounded-3xl border-2 border-dashed border-slate-200 py-12 text-center">
               <p className="text-sm font-bold text-slate-400">{t('grades.empty')}</p>
             </div>

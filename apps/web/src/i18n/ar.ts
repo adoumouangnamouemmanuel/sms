@@ -1214,6 +1214,7 @@ export const ar = {
       empty: 'اختر قسماً ومادة لبدء إدخال العلامات.',
       entry: {
         addInstance: 'إضافة {{label}}',
+        removeInstance: 'إزالة هذا التقييم',
         closed: 'مغلق',
         coefficient: 'المعامل: {{coefficient}}',
         empty: 'لا يوجد طلاب مسجلون في هذا القسم.',

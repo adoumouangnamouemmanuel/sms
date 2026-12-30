@@ -112,6 +112,15 @@ export class AssessmentInstancesService {
         throw assessmentTypeNotFound();
       }
 
+      // Teachers may only create instances for types explicitly allowed by the
+      // grading policy. Admins/SchoolMasters bypass this check.
+      if (
+        !definition.teacherCanCreateInstances &&
+        actor.role === 'TEACHER'
+      ) {
+        throw gradesForbidden();
+      }
+
       const repository = createAssessmentInstanceRepository(transaction, tenant);
       const existingCount = repository.countForType(
         input.classSubjectId,

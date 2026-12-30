@@ -163,6 +163,107 @@ export class GradeSubmissionRepository extends TenantScopedRepository {
       .returning(gradeSubmissionColumns)
       .get();
   }
+
+  markReturned(id: string, returnedBy: string, returnedAt: string, reason: string): GradeSubmissionRecord {
+    return this.db
+      .update(gradeSubmission)
+      .set({
+        status: 'RETURNED',
+        returnedBy,
+        returnedAt,
+        returnReason: reason,
+        updatedAt: returnedAt,
+        recordVersion: sql`${gradeSubmission.recordVersion} + 1`,
+      })
+      .where(
+        and(
+          eq(gradeSubmission.id, id),
+          eq(gradeSubmission.schoolId, this.schoolId),
+          isNull(gradeSubmission.deletedAt)
+        )
+      )
+      .returning(gradeSubmissionColumns)
+      .get();
+  }
+
+  markValidated(id: string, validatedBy: string, validatedAt: string): GradeSubmissionRecord {
+    return this.db
+      .update(gradeSubmission)
+      .set({
+        status: 'VALIDATED',
+        validatedBy,
+        validatedAt,
+        updatedAt: validatedAt,
+        recordVersion: sql`${gradeSubmission.recordVersion} + 1`,
+      })
+      .where(
+        and(
+          eq(gradeSubmission.id, id),
+          eq(gradeSubmission.schoolId, this.schoolId),
+          isNull(gradeSubmission.deletedAt)
+        )
+      )
+      .returning(gradeSubmissionColumns)
+      .get();
+  }
+
+  markReopened(id: string, reopenedBy: string, reopenedAt: string, reason: string): GradeSubmissionRecord {
+    return this.db
+      .update(gradeSubmission)
+      .set({
+        status: 'REOPENED',
+        reopenedBy,
+        reopenedAt,
+        reopenReason: reason,
+        updatedAt: reopenedAt,
+        recordVersion: sql`${gradeSubmission.recordVersion} + 1`,
+      })
+      .where(
+        and(
+          eq(gradeSubmission.id, id),
+          eq(gradeSubmission.schoolId, this.schoolId),
+          isNull(gradeSubmission.deletedAt)
+        )
+      )
+      .returning(gradeSubmissionColumns)
+      .get();
+  }
+
+  markResubmitted(id: string, submittedBy: string, submittedAt: string): GradeSubmissionRecord {
+    return this.db
+      .update(gradeSubmission)
+      .set({
+        status: 'SUBMITTED',
+        submittedBy,
+        submittedAt,
+        updatedAt: submittedAt,
+        recordVersion: sql`${gradeSubmission.recordVersion} + 1`,
+      })
+      .where(
+        and(
+          eq(gradeSubmission.id, id),
+          eq(gradeSubmission.schoolId, this.schoolId),
+          isNull(gradeSubmission.deletedAt)
+        )
+      )
+      .returning(gradeSubmissionColumns)
+      .get();
+  }
+
+  /** All submissions for a given term, ordered by class-subject. */
+  listByTerm(termId: string): GradeSubmissionRecord[] {
+    return this.db
+      .select(gradeSubmissionColumns)
+      .from(gradeSubmission)
+      .where(
+        and(
+          eq(gradeSubmission.schoolId, this.schoolId),
+          eq(gradeSubmission.termId, termId),
+          isNull(gradeSubmission.deletedAt)
+        )
+      )
+      .all();
+  }
 }
 
 export function createGradeSubmissionRepository(db: RepositoryExecutor, tenant: TenantContext) {

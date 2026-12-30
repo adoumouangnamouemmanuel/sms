@@ -30,6 +30,7 @@ export interface GradeEntryClient {
     rows: StudentAssessmentResultRow[]
   ): Promise<StudentAssessmentResultView[]>;
   createInstance(input: CreateAssessmentInstanceRequest): Promise<AssessmentInstanceView>;
+  closeInstance(instanceId: string, reason: string | undefined): Promise<AssessmentInstanceView>;
   submit(submissionId: string): Promise<SubmissionView>;
 }
 
@@ -65,8 +66,26 @@ export function GradeEntryGrid({
   onSubmitted,
 }: GradeEntryGridProps) {
   const { t } = useTranslation();
-  const editable = context.submission === null || context.submission.status === 'DRAFT';
+  const editable =
+    context.submission === null ||
+    context.submission.status === 'DRAFT' ||
+    context.submission.status === 'RETURNED' ||
+    context.submission.status === 'REOPENED';
   const columns = useMemo(() => instanceColumnsOf(context), [context]);
+
+  // Closed instances with zero graded marks anywhere are noise — the teacher
+  // created them by accident and closed them. Hide them from the grid but
+  // keep them in `columns` so the flush/save logic and completeness engine
+  // still see them.
+  const visibleColumns = useMemo(() => {
+    return columns.filter((column) => {
+      if (column.status !== 'CLOSED') return true;
+      // Keep the column if at least one student has a GRADED result.
+      return Object.values(resultsByInstance).some((rows) =>
+        rows.some((row) => row.instanceId === column.id && row.state === 'GRADED')
+      );
+    });
+  }, [columns, resultsByInstance]);
   const [drafts, setDrafts] = useState<DraftsByCell>(() => {
     const base = buildInitialDrafts(context, resultsByInstance);
     if (!editable) {
@@ -240,10 +259,10 @@ export function GradeEntryGrid({
         }
       } else if (event.key === 'Escape') {
         event.preventDefault();
-        const saved = (resultsByInstance[columns[instanceIndex]?.id ?? ''] ?? []).find(
+        const saved = (resultsByInstance[visibleColumns[instanceIndex]?.id ?? ''] ?? []).find(
           (row) => row.studentId === student.studentId
         );
-        const column = columns[instanceIndex];
+        const column = visibleColumns[instanceIndex];
         if (!column) {
           return;
         }
@@ -260,7 +279,7 @@ export function GradeEntryGrid({
         }
       }
     },
-    [columns, context.roster, focusCell, handleCellChange, resultsByInstance]
+    [visibleColumns, context.roster, focusCell, handleCellChange, resultsByInstance]
   );
 
   const handleCreateInstance = useCallback(
@@ -278,6 +297,29 @@ export function GradeEntryGrid({
       }
     },
     [client, context.classSubjectId, context.submission, onContextChanged]
+  );
+
+  const handleCloseInstance = useCallback(
+    async (instanceId: string) => {
+      setErrorKey(null);
+      try {
+        await client.closeInstance(instanceId, undefined);
+        onContextChanged?.();
+      } catch (error) {
+        setErrorKey(resolveGradesErrorMessageKey(error));
+      }
+    },
+    [client, onContextChanged]
+  );
+
+  /** Check if an instance has any graded marks (from saved results). */
+  const hasGradedMarks = useCallback(
+    (instanceId: string): boolean => {
+      const rows = resultsByInstance[instanceId];
+      if (!rows) return false;
+      return rows.some((row) => row.state === 'GRADED' && row.resultHundredths !== null);
+    },
+    [resultsByInstance]
   );
 
   const handleSubmit = useCallback(async () => {
@@ -331,6 +373,28 @@ export function GradeEntryGrid({
         </p>
       ) : null}
 
+      {context.submission?.status === 'RETURNED' && context.submission.returnReason ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-[11px] font-black uppercase tracking-wider text-amber-700">
+            {t('grades.entry.returnedBy')}
+          </p>
+          <p className="mt-1 text-[13px] font-bold text-amber-800">
+            {context.submission.returnReason}
+          </p>
+        </div>
+      ) : null}
+
+      {context.submission?.status === 'REOPENED' && context.submission.reopenReason ? (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
+          <p className="text-[11px] font-black uppercase tracking-wider text-blue-700">
+            {t('grades.entry.reopenedBy')}
+          </p>
+          <p className="mt-1 text-[13px] font-bold text-blue-800">
+            {context.submission.reopenReason}
+          </p>
+        </div>
+      ) : null}
+
       {/* Table */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200/60 bg-white shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)]">
         <table className="w-full border-collapse text-left">
@@ -339,7 +403,7 @@ export function GradeEntryGrid({
               <th className="px-3 py-3 font-black">№</th>
               <th className="px-3 py-3 font-black">{t('grades.entry.studentCode')}</th>
               <th className="px-3 py-3 font-black">{t('grades.entry.studentName')}</th>
-              {columns.map((column) => (
+              {visibleColumns.map((column) => (
                 <th className="px-3 py-3 font-black" key={column.id}>
                   <span className="flex items-center gap-1.5">
                     {column.label}
@@ -347,6 +411,30 @@ export function GradeEntryGrid({
                       <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-black text-slate-500">
                         {t('grades.entry.closed')}
                       </span>
+                    ) : null}
+                    {editable && column.status === 'OPEN' && !hasGradedMarks(column.id) ? (
+                      <button
+                        className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-300 transition hover:bg-red-50 hover:text-red-500"
+                        onClick={() => {
+                          void handleCloseInstance(column.id);
+                        }}
+                        title={t('grades.entry.removeInstance')}
+                        type="button"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          className="h-3 w-3"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          viewBox="0 0 24 24"
+                        >
+                          <line x1="18" x2="6" y1="6" y2="18" />
+                          <line x1="6" x2="18" y1="6" y2="18" />
+                        </svg>
+                      </button>
                     ) : null}
                   </span>
                 </th>
@@ -386,7 +474,7 @@ export function GradeEntryGrid({
                     <td className="px-3 py-2 text-[13px] font-bold text-slate-800">
                       {student.studentName}
                     </td>
-                    {columns.map((column, instanceIndex) => {
+                    {visibleColumns.map((column, instanceIndex) => {
                       const cell = studentCells[column.id] ?? emptyCell();
                       const isGraded = cell.state === 'GRADED';
                       const readOnly = !editable || column.status === 'CLOSED';
@@ -485,7 +573,22 @@ export function GradeEntryGrid({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {context.assessmentTypes
-            .filter((type) => type.teacherCanCreateInstances && editable)
+            .filter((type) => {
+              if (!editable) return false;
+              // Teacher explicitly allowed to create instances of this type.
+              if (type.teacherCanCreateInstances) return true;
+              // Safety net: required SINGLE types with 0 instances must be
+              // creatable by the teacher to complete the submission, even if
+              // the published policy's flag was set incorrectly.
+              if (
+                type.required &&
+                type.occurrenceMode === 'SINGLE' &&
+                type.instances.length === 0
+              ) {
+                return true;
+              }
+              return false;
+            })
             .map((type) => {
               const currentCount = type.instances.length;
               const atMax = currentCount >= type.maxOccurrences;

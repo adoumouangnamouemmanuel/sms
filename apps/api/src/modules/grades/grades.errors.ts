@@ -12,9 +12,11 @@ export type GradesErrorCode =
   | 'RESULT_STATE_VALUE_MISMATCH'
   | 'STUDENT_NOT_ENROLLED'
   | 'SUBMISSION_INCOMPLETE'
+  | 'SUBMISSION_INVALID_TRANSITION'
   | 'SUBMISSION_LOCKED'
   | 'SUBMISSION_NOT_FOUND'
   | 'SUBMISSION_NOT_EDITABLE'
+  | 'SUBMISSION_REASON_REQUIRED'
   | 'GRADES_FAILED';
 
 /** Public-safe grades error with a stable API code. */
@@ -143,5 +145,21 @@ export function submissionIncomplete(reasons: string[]) {
     'SUBMISSION_INCOMPLETE',
     422,
     `La soumission est incomplète : ${reasons.join(' ')}`
+  );
+}
+
+export function submissionInvalidTransition(from: string, to: string) {
+  return new GradesServiceError(
+    'SUBMISSION_INVALID_TRANSITION',
+    409,
+    `Transition invalide : ${from} → ${to}.`
+  );
+}
+
+export function submissionReasonRequired() {
+  return new GradesServiceError(
+    'SUBMISSION_REASON_REQUIRED',
+    422,
+    'Un motif est requis pour cette opération.'
   );
 }

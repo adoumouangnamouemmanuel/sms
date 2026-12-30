@@ -56,19 +56,25 @@ export function TeacherDashboard({
       const assigned = await listClassSubjects(apiBaseUrl, { userId: user.id }, requestOptions);
       setAssignments(assigned);
 
+      // Classroom names are cosmetic — if the list fails we still show the
+      // assigned subjects so the teacher can enter grades.
       const classroomIds = [...new Set(assigned.map((cs) => cs.classSubject.classroomId))];
       if (classroomIds.length > 0) {
-        const allClassrooms = await listClassrooms(
-          apiBaseUrl,
-          {
-            academicYearId: setupState.academicYear?.id,
-            status: 'active',
-            limit: 100,
-            offset: 0,
-          },
-          requestOptions
-        );
-        setClassrooms(allClassrooms.items.filter((c) => classroomIds.includes(c.classroom.id)));
+        try {
+          const allClassrooms = await listClassrooms(
+            apiBaseUrl,
+            {
+              academicYearId: setupState.academicYear?.id,
+              status: 'active',
+              limit: 100,
+              offset: 0,
+            },
+            requestOptions
+          );
+          setClassrooms(allClassrooms.items.filter((c) => classroomIds.includes(c.classroom.id)));
+        } catch {
+          // Non-fatal: classroom names won't display but assignments still work.
+        }
       }
     } catch {
       setErrorKey('dashboard.errors.unavailable');

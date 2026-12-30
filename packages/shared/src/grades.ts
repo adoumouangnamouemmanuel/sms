@@ -178,6 +178,44 @@ export type SubmissionView = z.infer<typeof submissionViewSchema>;
 export type GetOrCreateSubmissionRequest = z.infer<typeof getOrCreateSubmissionRequestSchema>;
 
 // ---------------------------------------------------------------------------
+// Submission actions (roadmap §11.9-§11.11)
+// ---------------------------------------------------------------------------
+
+export const returnSubmissionRequestSchema = z.object({
+  reason: z.string().trim().min(3, 'Le motif du retour est requis.'),
+});
+
+export const reopenSubmissionRequestSchema = z.object({
+  reason: z.string().trim().min(3, 'Le motif de la réouverture est requis.'),
+});
+
+/** A summary row for the SchoolMaster validation dashboard (§11.8). */
+export const submissionDashboardRowSchema = z.object({
+  submissionId: z.uuid().nullable(),
+  classSubjectId: z.uuid(),
+  classroomId: z.uuid(),
+  classroomName: z.string().nullable(),
+  classroomCode: z.string(),
+  subjectId: z.uuid(),
+  subjectCode: z.string(),
+  subjectName: z.string(),
+  teacherName: z.string().nullable(),
+  coefficient: z.number().int().min(1),
+  submissionStatus: z.enum(GRADE_SUBMISSION_STATUSES).nullable(),
+  submittedAt: z.string().nullable(),
+  validatedAt: z.string().nullable(),
+  returnedAt: z.string().nullable(),
+  studentCount: z.number().int().min(0),
+  instanceCount: z.number().int().min(0),
+  gradedCellCount: z.number().int().min(0),
+  totalCellCount: z.number().int().min(0),
+});
+
+export type ReturnSubmissionRequest = z.infer<typeof returnSubmissionRequestSchema>;
+export type ReopenSubmissionRequest = z.infer<typeof reopenSubmissionRequestSchema>;
+export type SubmissionDashboardRow = z.infer<typeof submissionDashboardRowSchema>;
+
+// ---------------------------------------------------------------------------
 // Grade context (roadmap §11.1) - the Phase 4 gate 10.6 bridge
 // ---------------------------------------------------------------------------
 

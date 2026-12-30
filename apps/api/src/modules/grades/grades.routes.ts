@@ -48,4 +48,10 @@ export function registerGradesRoutes(
   server.post('/grades/submissions', controller.getOrCreateSubmission);
   server.get('/grades/submissions/:submissionId', controller.getSubmission);
   server.post('/grades/submissions/:submissionId/submit', controller.submitSubmission);
+
+  // SchoolMaster actions (roadmap §11.8-§11.11)
+  server.get('/grades/validation-dashboard', controller.getValidationDashboard);
+  server.post('/grades/submissions/:submissionId/return', controller.returnSubmission);
+  server.post('/grades/submissions/:submissionId/validate', controller.validateSubmission);
+  server.post('/grades/submissions/:submissionId/reopen', controller.reopenSubmission);
 }

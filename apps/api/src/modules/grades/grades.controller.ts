@@ -5,6 +5,8 @@ import {
   getOrCreateSubmissionRequestSchema,
   gradeContextQuerySchema,
   listAssessmentInstancesQuerySchema,
+  reopenSubmissionRequestSchema,
+  returnSubmissionRequestSchema,
   saveAssessmentResultsRequestSchema,
 } from '@edutrack/shared';
 import { AuthServiceError, parseAuthorizationHeader, type AuthService } from '../auth/index.js';
@@ -192,6 +194,94 @@ export class GradesController {
           ),
         },
         message: 'Notes soumises pour validation.',
+      });
+    } catch (error) {
+      return sendGradesError(reply, error);
+    }
+  };
+
+  readonly getValidationDashboard = async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const actor = await this.authenticateRequest(request);
+      const query = request.query as Record<string, string | undefined>;
+      const termId = query.termId;
+      if (!termId) {
+        return reply.code(400).send({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'Le paramètre termId est requis.' },
+        });
+      }
+      return await reply.send({
+        success: true,
+        data: { rows: this.submissionsService.listForSchoolMaster(actor, termId) },
+        message: 'Tableau de bord de validation chargé.',
+      });
+    } catch (error) {
+      return sendGradesError(reply, error);
+    }
+  };
+
+  readonly returnSubmission = async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsedBody = returnSubmissionRequestSchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      return sendValidationError(reply, parsedBody.error);
+    }
+    try {
+      const actor = await this.authenticateRequest(request);
+      return await reply.send({
+        success: true,
+        data: {
+          submission: this.submissionsService.returnSubmission(
+            actor,
+            readParam(request, 'submissionId'),
+            parsedBody.data.reason,
+            getRequestAuditContext(request)
+          ),
+        },
+        message: 'Notes retournées à l\u2019enseignant.',
+      });
+    } catch (error) {
+      return sendGradesError(reply, error);
+    }
+  };
+
+  readonly validateSubmission = async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const actor = await this.authenticateRequest(request);
+      return await reply.send({
+        success: true,
+        data: {
+          submission: this.submissionsService.validateSubmission(
+            actor,
+            readParam(request, 'submissionId'),
+            getRequestAuditContext(request)
+          ),
+        },
+        message: 'Notes validées avec succès.',
+      });
+    } catch (error) {
+      return sendGradesError(reply, error);
+    }
+  };
+
+  readonly reopenSubmission = async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsedBody = reopenSubmissionRequestSchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      return sendValidationError(reply, parsedBody.error);
+    }
+    try {
+      const actor = await this.authenticateRequest(request);
+      return await reply.send({
+        success: true,
+        data: {
+          submission: this.submissionsService.reopenSubmission(
+            actor,
+            readParam(request, 'submissionId'),
+            parsedBody.data.reason,
+            getRequestAuditContext(request)
+          ),
+        },
+        message: 'Soumission rouverte pour modification.',
       });
     } catch (error) {
       return sendGradesError(reply, error);

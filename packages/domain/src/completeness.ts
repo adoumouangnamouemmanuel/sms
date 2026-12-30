@@ -153,6 +153,12 @@ export function evaluateCompleteness(input: {
     const missing: string[] = [];
 
     for (const instance of instances) {
+      // Closed instances are finalized by the teacher and do not require
+      // per-student results — the teacher decided the assessment is done.
+      if (instance.status === 'CLOSED') {
+        continue;
+      }
+
       const row = rows.get(instance.id);
 
       if (!row) {

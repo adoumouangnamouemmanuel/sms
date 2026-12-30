@@ -150,6 +150,7 @@ function createClient(overrides: Partial<GradeEntryClient> = {}): GradeEntryClie
   return {
     saveResults: vi.fn().mockResolvedValue([]),
     createInstance: vi.fn().mockResolvedValue(devoir1),
+    closeInstance: vi.fn().mockResolvedValue(devoir1),
     submit: vi.fn().mockResolvedValue({ ...submission, status: 'SUBMITTED' }),
     ...overrides,
   };

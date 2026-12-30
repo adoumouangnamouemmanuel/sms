@@ -1,4 +1,5 @@
-import type { Permission, PermissionsResponse } from '@edutrack/shared';
+import type { AuthUserRole, Permission, PermissionsResponse } from '@edutrack/shared';
+import { permissionsForRole } from '@edutrack/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchEffectivePermissions, type AccessRequestOptions } from './accessApi';
 
@@ -10,6 +11,8 @@ export interface UsePermissionsOptions {
   apiBaseUrl: string | null;
   capabilityToken?: string;
   client?: PermissionsClient;
+  /** When the API fails, fall back to this role's static permission list instead of denying all. */
+  fallbackRole?: AuthUserRole;
 }
 
 export interface UsePermissionsResult {
@@ -36,6 +39,7 @@ export function usePermissions({
   apiBaseUrl,
   capabilityToken,
   client,
+  fallbackRole,
 }: UsePermissionsOptions): UsePermissionsResult {
   const [permissions, setPermissions] = useState<readonly Permission[]>([]);
   const [scopedClassroomIds, setScopedClassroomIds] = useState<string[] | null>(null);
@@ -68,12 +72,16 @@ export function usePermissions({
       ) {
         setIsSessionExpired(true);
       }
-      // On any other failure, keep the deny-by-default empty list: a network
-      // blip must never grant a teacher management UI.
+      // When the API fails, fall back to the caller-supplied role's static
+      // permission list so the teacher still sees their allowed modules
+      // (GRADES, Students). A network blip must not hide the entire UI.
+      if (fallbackRole) {
+        setPermissions(permissionsForRole(fallbackRole));
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [apiBaseUrl, capabilityToken, client]);
+  }, [apiBaseUrl, capabilityToken, client, fallbackRole]);
 
   // Defer past the effect's synchronous body (like the dashboard hook) so the
   // initial setState calls never cascade a render during commit.
